@@ -35,6 +35,7 @@ all: image.s $(TARGET)
 
 image.s: image.65p rom.info
 	$(DA65) -i rom.info
+	$(PYTHON) compact.py image.s
 
 $(TARGET): $(OBJS) $(CFG)
 	$(LD65) -C $(CFG) -m $(basename $@).map -o $@ $(OBJS)
@@ -46,4 +47,4 @@ test:
 	cmp rom.bin rebuilt.bin && echo identical
 
 clean:
-	$(RM) $(OBJS) $(TARGET) blink.lst blink.map
+	$(RM) $(OBJS) $(TARGET) image.s
