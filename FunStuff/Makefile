@@ -5,7 +5,8 @@ ROMS = \
 	brainfdtc.rom \
 	brainfstc.rom \
 	life.rom \
-	mandelbrotMain.rom
+	mandelbrotMain.rom \
+	pi.rom
 
 SOURCES =  \
 	brainf.asm \
@@ -13,7 +14,8 @@ SOURCES =  \
 	brainfstc.asm \
 	life.asm \
 	mandelbrot.asm \
-	mandelbrotMain.asm
+	mandelbrotMain.asm \
+	pi.asm
 
 TESTS =  \
 	mandelbrotTest
@@ -59,6 +61,9 @@ life.rom: life.asm
 
 lifeDebug: life.rom
 	${PY65MON} -m 65C02 -r life.rom
+
+piDebug: pi.rom
+	${PY65MON} -m 65C02 -r pi.rom
 
 py65mon.rom: clean $(SOURCES) main-py65.asm
 	${OPHIS} -l py65mon.lst -m py65mon.map --65c02 main-py65.asm
