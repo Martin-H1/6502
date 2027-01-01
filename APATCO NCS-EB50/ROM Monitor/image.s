@@ -1,5 +1,5 @@
 ; da65 V2.19 - Git 357f64e
-; Created:    2027-01-01 14:36:52
+; Created:    2027-01-01 16:07:19
 ; Input file: image.65p
 ; Page:       1
 
@@ -7,13 +7,28 @@
         .setcpu "W65C02"
 
 ; ----------------------------------------------------------------------------
-L00CE           := $00CE
+SAVE_A          := $00C1
+SAVE_X          := $00C2
+SAVE_Y          := $00C3
+SAVE_SR         := $00C4
+SAVE_SP         := $00C5
+SAVE_PC         := $00C8
+ADDR_PTR        := $00CE
+CMD_BUF         := $00D0
+MUL_SQL         := $00EA
+MUL_SQH         := $00EC
+MUL_NEGL        := $00EE
+MUL_NEGH        := $00F0
 PORTB_BASE      := $00F4
 STR_PTR         := $00F6
 DATA_CTRL       := $00F8
 LCD_PAGE        := $00FA
 FONT_PTR        := $00FB
 BOUT_BYTE       := $00FD
+SQ_LO           := $0200
+SQ_HI           := $0400
+NEGSQ_LO        := $0600
+NEGSQ_HI        := $0800
 IRQ_VEC         := $7E70
 NMI_VEC         := $7E72
 L7EFE           := $7EFE
@@ -636,7 +651,7 @@ Reset:  stz     PORTB_BASE                      ; E000 64 F4
         jsr     ViaInit                         ; E00A 20 07 E1
         jsr     LcdInit                         ; E00D 20 13 E1
         jsr     LE25B                           ; E010 20 5B E2
-        jsr     LE41C                           ; E013 20 1C E4
+        jsr     MulTableInit                    ; E013 20 1C E4
         jsr     Cls_impl                        ; E016 20 DF E2
         jsr     LF1A8                           ; E019 20 A8 F1
         lda     PORTB_BASE                      ; E01C A5 F4
@@ -1181,21 +1196,21 @@ LE3D2:  lda     #$A0                            ; E3D2 A9 A0
         rts                                     ; E3E0 60
 
 ; ----------------------------------------------------------------------------
-LE3E1:  sta     $C1                             ; E3E1 85 C1
-        stx     $C2                             ; E3E3 86 C2
-        sty     $C3                             ; E3E5 84 C3
+LE3E1:  sta     SAVE_A                          ; E3E1 85 C1
+        stx     SAVE_X                          ; E3E3 86 C2
+        sty     SAVE_Y                          ; E3E5 84 C3
         php                                     ; E3E7 08
         pla                                     ; E3E8 68
-        sta     $C4                             ; E3E9 85 C4
+        sta     SAVE_SR                         ; E3E9 85 C4
         cld                                     ; E3EB D8
         rts                                     ; E3EC 60
 
 ; ----------------------------------------------------------------------------
-LE3ED:  lda     $C4                             ; E3ED A5 C4
+LE3ED:  lda     SAVE_SR                         ; E3ED A5 C4
         pha                                     ; E3EF 48
-        lda     $C1                             ; E3F0 A5 C1
-        ldx     $C2                             ; E3F2 A6 C2
-        ldy     $C3                             ; E3F4 A4 C3
+        lda     SAVE_A                          ; E3F0 A5 C1
+        ldx     SAVE_X                          ; E3F2 A6 C2
+        ldy     SAVE_Y                          ; E3F4 A4 C3
         plp                                     ; E3F6 28
         rts                                     ; E3F7 60
 
@@ -1213,36 +1228,37 @@ LE404:  adc     $F2                             ; E404 65 F2
 
 ; ----------------------------------------------------------------------------
 Mply_impl:
-        sta     $EA                             ; E407 85 EA
-        sta     $EC                             ; E409 85 EC
+        sta     MUL_SQL                         ; E407 85 EA
+        sta     MUL_SQH                         ; E409 85 EC
         eor     #$FF                            ; E40B 49 FF
-        sta     $EE                             ; E40D 85 EE
-        sta     $F0                             ; E40F 85 F0
+        sta     MUL_NEGL                        ; E40D 85 EE
+        sta     MUL_NEGH                        ; E40F 85 F0
         sec                                     ; E411 38
-        lda     ($EA),y                         ; E412 B1 EA
-        sbc     ($EE),y                         ; E414 F1 EE
+        lda     (MUL_SQL),y                     ; E412 B1 EA
+        sbc     (MUL_NEGL),y                    ; E414 F1 EE
         tax                                     ; E416 AA
-        lda     ($EC),y                         ; E417 B1 EC
-        sbc     ($F0),y                         ; E419 F1 F0
+        lda     (MUL_SQH),y                     ; E417 B1 EC
+        sbc     (MUL_NEGH),y                    ; E419 F1 F0
         rts                                     ; E41B 60
 
 ; ----------------------------------------------------------------------------
-LE41C:  ldx     #$00                            ; E41C A2 00
-        stx     $06FE                           ; E41E 8E FE 06
-        stx     $08FE                           ; E421 8E FE 08
+MulTableInit:
+        ldx     #$00                            ; E41C A2 00
+        stx     NEGSQ_LO+254                    ; E41E 8E FE 06
+        stx     NEGSQ_HI+254                    ; E421 8E FE 08
         ldy     #$FF                            ; E424 A0 FF
 LE426:  txa                                     ; E426 8A
         lsr     a                               ; E427 4A
         clc                                     ; E428 18
-        adc     $06FE,x                         ; E429 7D FE 06
-        sta     $0200,x                         ; E42C 9D 00 02
-        sta     $06FF,x                         ; E42F 9D FF 06
-        sta     $0600,y                         ; E432 99 00 06
+        adc     NEGSQ_LO+254,x                  ; E429 7D FE 06
+        sta     SQ_LO,x                         ; E42C 9D 00 02
+        sta     NEGSQ_LO+255,x                  ; E42F 9D FF 06
+        sta     NEGSQ_LO,y                      ; E432 99 00 06
         lda     #$00                            ; E435 A9 00
-        adc     $08FE,x                         ; E437 7D FE 08
-        sta     $0400,x                         ; E43A 9D 00 04
-        sta     $08FF,x                         ; E43D 9D FF 08
-        sta     $0800,y                         ; E440 99 00 08
+        adc     NEGSQ_HI+254,x                  ; E437 7D FE 08
+        sta     SQ_HI,x                         ; E43A 9D 00 04
+        sta     NEGSQ_HI+255,x                  ; E43D 9D FF 08
+        sta     NEGSQ_HI,y                      ; E440 99 00 08
         dey                                     ; E443 88
         inx                                     ; E444 E8
         bne     LE426                           ; E445 D0 DF
@@ -1250,33 +1266,33 @@ LE447:  txa                                     ; E447 8A
         sec                                     ; E448 38
         ror     a                               ; E449 6A
         clc                                     ; E44A 18
-        adc     $02FF,x                         ; E44B 7D FF 02
-        sta     $0300,x                         ; E44E 9D 00 03
+        adc     SQ_LO+255,x                     ; E44B 7D FF 02
+        sta     SQ_LO+256,x                     ; E44E 9D 00 03
         lda     #$00                            ; E451 A9 00
-        adc     $04FF,x                         ; E453 7D FF 04
-        sta     $0500,x                         ; E456 9D 00 05
+        adc     SQ_HI+255,x                     ; E453 7D FF 04
+        sta     SQ_HI+256,x                     ; E456 9D 00 05
         inx                                     ; E459 E8
         bne     LE447                           ; E45A D0 EB
         lda     #$02                            ; E45C A9 02
-        sta     $EB                             ; E45E 85 EB
+        sta     MUL_SQL+1                       ; E45E 85 EB
         lda     #$04                            ; E460 A9 04
-        sta     $ED                             ; E462 85 ED
+        sta     MUL_SQH+1                       ; E462 85 ED
         lda     #$06                            ; E464 A9 06
-        sta     $EF                             ; E466 85 EF
+        sta     MUL_NEGL+1                      ; E466 85 EF
         lda     #$08                            ; E468 A9 08
-        sta     $F1                             ; E46A 85 F1
+        sta     MUL_NEGH+1                      ; E46A 85 F1
         rts                                     ; E46C 60
 
 ; ----------------------------------------------------------------------------
 Monitor_impl:
         jsr     Cls_impl                        ; E46D 20 DF E2
-        jsr     LE608                           ; E470 20 08 E6
+        jsr     ShowRegs                        ; E470 20 08 E6
         ldy     #$00                            ; E473 A0 00
         ldx     #$00                            ; E475 A2 00
-LE477:  stz     $D0,x                           ; E477 74 D0
+ClrBuf: stz     CMD_BUF,x                       ; E477 74 D0
         inx                                     ; E479 E8
         cpx     #$10                            ; E47A E0 10
-        bne     LE477                           ; E47C D0 F9
+        bne     ClrBuf                          ; E47C D0 F9
         stz     $E6                             ; E47E 64 E6
         stz     $E7                             ; E480 64 E7
         stz     $E8                             ; E482 64 E8
@@ -1285,135 +1301,143 @@ LE477:  stz     $D0,x                           ; E477 74 D0
         stz     $E5                             ; E488 64 E5
         lda     #$3E                            ; E48A A9 3E
         jsr     COut_impl                       ; E48C 20 DC E1
-LE48F:  phy                                     ; E48F 5A
+ReadKey:phy                                     ; E48F 5A
         jsr     GetKb_impl                      ; E490 20 63 EF
         ply                                     ; E493 7A
         cmp     #$1B                            ; E494 C9 1B
-        beq     LE4AE                           ; E496 F0 16
+        beq     MonExit                         ; E496 F0 16
         cmp     #$0D                            ; E498 C9 0D
-        beq     LE4AF                           ; E49A F0 13
+        beq     MonEnter                        ; E49A F0 13
         cmp     #$08                            ; E49C C9 08
-        beq     LE4B8                           ; E49E F0 18
-        sta     $D0,y                           ; E4A0 99 D0 00
+        beq     MonBackspace                    ; E49E F0 18
+        sta     CMD_BUF,y                       ; E4A0 99 D0 00
         iny                                     ; E4A3 C8
         cpy     #$10                            ; E4A4 C0 10
-        beq     LE4AF                           ; E4A6 F0 07
+        beq     MonEnter                        ; E4A6 F0 07
         jsr     COut_impl                       ; E4A8 20 DC E1
-        jmp     LE48F                           ; E4AB 4C 8F E4
+        jmp     ReadKey                         ; E4AB 4C 8F E4
 
 ; ----------------------------------------------------------------------------
-LE4AE:  rts                                     ; E4AE 60
+MonExit:rts                                     ; E4AE 60
 
 ; ----------------------------------------------------------------------------
-LE4AF:  jsr     CrLf_impl                       ; E4AF 20 9F E2
-        jsr     LE4C6                           ; E4B2 20 C6 E4
+MonEnter:
+        jsr     CrLf_impl                       ; E4AF 20 9F E2
+        jsr     DispatchCmd                     ; E4B2 20 C6 E4
         jmp     Monitor_impl                    ; E4B5 4C 6D E4
 
 ; ----------------------------------------------------------------------------
-LE4B8:  cpy     #$01                            ; E4B8 C0 01
+MonBackspace:
+        cpy     #$01                            ; E4B8 C0 01
         bcs     LE4BF                           ; E4BA B0 03
-        jmp     LE48F                           ; E4BC 4C 8F E4
+        jmp     ReadKey                         ; E4BC 4C 8F E4
 
 ; ----------------------------------------------------------------------------
 LE4BF:  dey                                     ; E4BF 88
         jsr     COut_impl                       ; E4C0 20 DC E1
-        jmp     LE48F                           ; E4C3 4C 8F E4
+        jmp     ReadKey                         ; E4C3 4C 8F E4
 
 ; ----------------------------------------------------------------------------
-LE4C6:  ldy     #$00                            ; E4C6 A0 00
-        lda     $D0,y                           ; E4C8 B9 D0 00
+DispatchCmd:
+        ldy     #$00                            ; E4C6 A0 00
+        lda     CMD_BUF,y                       ; E4C8 B9 D0 00
         beq     LE4E5                           ; E4CB F0 18
         cmp     #$20                            ; E4CD C9 20
         beq     LE4E5                           ; E4CF F0 14
         cmp     #$52                            ; E4D1 C9 52
-        beq     LE50F                           ; E4D3 F0 3A
+        beq     CmdRegs                         ; E4D3 F0 3A
         cmp     #$41                            ; E4D5 C9 41
-        beq     LE513                           ; E4D7 F0 3A
+        beq     CmdAlter                        ; E4D7 F0 3A
         cmp     #$47                            ; E4D9 C9 47
-        beq     LE4E6                           ; E4DB F0 09
+        beq     CmdGo                           ; E4DB F0 09
         cmp     #$4D                            ; E4DD C9 4D
-        beq     LE4F3                           ; E4DF F0 12
-        jsr     LE6C3                           ; E4E1 20 C3 E6
+        beq     CmdMemory                       ; E4DF F0 12
+        jsr     UnknownCmd                      ; E4E1 20 C3 E6
         rts                                     ; E4E4 60
 
 ; ----------------------------------------------------------------------------
 LE4E5:  rts                                     ; E4E5 60
 
 ; ----------------------------------------------------------------------------
-LE4E6:  jsr     LE526                           ; E4E6 20 26 E5
-        jsr     LE538                           ; E4E9 20 38 E5
-        jsr     LE5C4                           ; E4EC 20 C4 E5
-        jmp     (L00CE)                         ; E4EF 6C CE 00
+CmdGo:  jsr     FindDollar                      ; E4E6 20 26 E5
+        jsr     ParseAddr                       ; E4E9 20 38 E5
+        jsr     MakeAddr                        ; E4EC 20 C4 E5
+        jmp     (ADDR_PTR)                      ; E4EF 6C CE 00
 
 ; ----------------------------------------------------------------------------
         rts                                     ; E4F2 60
 
 ; ----------------------------------------------------------------------------
-LE4F3:  jsr     LE526                           ; E4F3 20 26 E5
-        jsr     LE538                           ; E4F6 20 38 E5
-        jsr     LE5C4                           ; E4F9 20 C4 E5
+CmdMemory:
+        jsr     FindDollar                      ; E4F3 20 26 E5
+        jsr     ParseAddr                       ; E4F6 20 38 E5
+        jsr     MakeAddr                        ; E4F9 20 C4 E5
         lda     #$24                            ; E4FC A9 24
         jsr     COut_impl                       ; E4FE 20 DC E1
-        lda     (L00CE)                         ; E501 B2 CE
-        jsr     LE684                           ; E503 20 84 E6
+        lda     (ADDR_PTR)                      ; E501 B2 CE
+        jsr     PrintHex                        ; E503 20 84 E6
         lda     #$0D                            ; E506 A9 0D
         jsr     COut_impl                       ; E508 20 DC E1
         jsr     GetKb_impl                      ; E50B 20 63 EF
         rts                                     ; E50E 60
 
 ; ----------------------------------------------------------------------------
-LE50F:  jsr     LE608                           ; E50F 20 08 E6
+CmdRegs:jsr     ShowRegs                        ; E50F 20 08 E6
         rts                                     ; E512 60
 
 ; ----------------------------------------------------------------------------
-LE513:  jsr     LE526                           ; E513 20 26 E5
-        jsr     LE538                           ; E516 20 38 E5
-        jsr     LE526                           ; E519 20 26 E5
-        jsr     LE57E                           ; E51C 20 7E E5
-        jsr     LE5C4                           ; E51F 20 C4 E5
-        jsr     LE5F1                           ; E522 20 F1 E5
+CmdAlter:
+        jsr     FindDollar                      ; E513 20 26 E5
+        jsr     ParseAddr                       ; E516 20 38 E5
+        jsr     FindDollar                      ; E519 20 26 E5
+        jsr     ParseByte                       ; E51C 20 7E E5
+        jsr     MakeAddr                        ; E51F 20 C4 E5
+        jsr     StoreByte                       ; E522 20 F1 E5
         rts                                     ; E525 60
 
 ; ----------------------------------------------------------------------------
-LE526:  iny                                     ; E526 C8
+FindDollar:
+        iny                                     ; E526 C8
         cpy     #$10                            ; E527 C0 10
-        beq     LE533                           ; E529 F0 08
-        lda     $D0,y                           ; E52B B9 D0 00
+        beq     ParseError                      ; E529 F0 08
+        lda     CMD_BUF,y                       ; E52B B9 D0 00
         cmp     #$24                            ; E52E C9 24
-        bne     LE526                           ; E530 D0 F4
+        bne     FindDollar                      ; E530 D0 F4
         rts                                     ; E532 60
 
 ; ----------------------------------------------------------------------------
-LE533:  jsr     LE6B6                           ; E533 20 B6 E6
+ParseError:
+        jsr     SyntaxError                     ; E533 20 B6 E6
         pla                                     ; E536 68
         rts                                     ; E537 60
 
 ; ----------------------------------------------------------------------------
-LE538:  ldx     #$00                            ; E538 A2 00
+ParseAddr:
+        ldx     #$00                            ; E538 A2 00
 LE53A:  iny                                     ; E53A C8
         cpy     #$10                            ; E53B C0 10
-        beq     LE526                           ; E53D F0 E7
-        lda     $D0,y                           ; E53F B9 D0 00
+        beq     FindDollar                      ; E53D F0 E7
+        lda     CMD_BUF,y                       ; E53F B9 D0 00
         sec                                     ; E542 38
         cmp     #$2F                            ; E543 C9 2F
-        bcc     LE533                           ; E545 90 EC
+        bcc     ParseError                      ; E545 90 EC
         clc                                     ; E547 18
         cmp     #$47                            ; E548 C9 47
-        bcs     LE533                           ; E54A B0 E7
+        bcs     ParseError                      ; E54A B0 E7
         cmp     #$3A                            ; E54C C9 3A
-        beq     LE533                           ; E54E F0 E3
+        beq     ParseError                      ; E54E F0 E3
         cmp     #$3B                            ; E550 C9 3B
-        beq     LE533                           ; E552 F0 DF
+        beq     ParseError                      ; E552 F0 DF
         cmp     #$3C                            ; E554 C9 3C
-        beq     LE533                           ; E556 F0 DB
+        beq     ParseError                      ; E556 F0 DB
         cmp     #$3D                            ; E558 C9 3D
-        beq     LE533                           ; E55A F0 D7
+        beq     ParseError                      ; E55A F0 D7
         cmp     #$3E                            ; E55C C9 3E
-        beq     LE533                           ; E55E F0 D3
+        beq     ParseError                      ; E55E F0 D3
         cmp     #$3F                            ; E560 C9 3F
-        beq     LE533                           ; E562 F0 CF
+        beq     ParseError                      ; E562 F0 CF
         cmp     #$40                            ; E564 C9 40
-        beq     LE533                           ; E566 F0 CB
+        beq     ParseError                      ; E566 F0 CB
         clc                                     ; E568 18
         cmp     #$41                            ; E569 C9 41
         bcs     LE573                           ; E56B B0 06
@@ -1431,31 +1455,32 @@ LE576:  sta     $E6,x                           ; E576 95 E6
         rts                                     ; E57D 60
 
 ; ----------------------------------------------------------------------------
-LE57E:  ldx     #$00                            ; E57E A2 00
+ParseByte:
+        ldx     #$00                            ; E57E A2 00
 LE580:  iny                                     ; E580 C8
         cpy     #$10                            ; E581 C0 10
-        beq     LE533                           ; E583 F0 AE
-        lda     $D0,y                           ; E585 B9 D0 00
+        beq     ParseError                      ; E583 F0 AE
+        lda     CMD_BUF,y                       ; E585 B9 D0 00
         sec                                     ; E588 38
         cmp     #$2F                            ; E589 C9 2F
-        bcc     LE533                           ; E58B 90 A6
+        bcc     ParseError                      ; E58B 90 A6
         clc                                     ; E58D 18
         cmp     #$47                            ; E58E C9 47
-        bcs     LE533                           ; E590 B0 A1
+        bcs     ParseError                      ; E590 B0 A1
         cmp     #$3A                            ; E592 C9 3A
-        beq     LE533                           ; E594 F0 9D
+        beq     ParseError                      ; E594 F0 9D
         cmp     #$3B                            ; E596 C9 3B
-        beq     LE533                           ; E598 F0 99
+        beq     ParseError                      ; E598 F0 99
         cmp     #$3C                            ; E59A C9 3C
-        beq     LE533                           ; E59C F0 95
+        beq     ParseError                      ; E59C F0 95
         cmp     #$3D                            ; E59E C9 3D
-        beq     LE533                           ; E5A0 F0 91
+        beq     ParseError                      ; E5A0 F0 91
         cmp     #$3E                            ; E5A2 C9 3E
-        beq     LE533                           ; E5A4 F0 8D
+        beq     ParseError                      ; E5A4 F0 8D
         cmp     #$3F                            ; E5A6 C9 3F
-        beq     LE533                           ; E5A8 F0 89
+        beq     ParseError                      ; E5A8 F0 89
         cmp     #$40                            ; E5AA C9 40
-        beq     LE533                           ; E5AC F0 85
+        beq     ParseError                      ; E5AC F0 85
         clc                                     ; E5AE 18
         cmp     #$41                            ; E5AF C9 41
         bcs     LE5B9                           ; E5B1 B0 06
@@ -1473,49 +1498,52 @@ LE5BC:  sta     $E4,x                           ; E5BC 95 E4
         rts                                     ; E5C3 60
 
 ; ----------------------------------------------------------------------------
-LE5C4:  stz     $CF                             ; E5C4 64 CF
-        stz     L00CE                           ; E5C6 64 CE
+MakeAddr:
+        stz     ADDR_PTR+1                      ; E5C4 64 CF
+        stz     ADDR_PTR                        ; E5C6 64 CE
         ldy     #$10                            ; E5C8 A0 10
         lda     $E6                             ; E5CA A5 E6
         jsr     Mply_impl                       ; E5CC 20 07 E4
         txa                                     ; E5CF 8A
         clc                                     ; E5D0 18
-        adc     $CF                             ; E5D1 65 CF
-        sta     $CF                             ; E5D3 85 CF
+        adc     ADDR_PTR+1                      ; E5D1 65 CF
+        sta     ADDR_PTR+1                      ; E5D3 85 CF
         lda     $E7                             ; E5D5 A5 E7
         clc                                     ; E5D7 18
-        adc     $CF                             ; E5D8 65 CF
-        sta     $CF                             ; E5DA 85 CF
+        adc     ADDR_PTR+1                      ; E5D8 65 CF
+        sta     ADDR_PTR+1                      ; E5DA 85 CF
         ldy     #$10                            ; E5DC A0 10
         lda     $E8                             ; E5DE A5 E8
         jsr     Mply_impl                       ; E5E0 20 07 E4
         txa                                     ; E5E3 8A
         clc                                     ; E5E4 18
-        adc     L00CE                           ; E5E5 65 CE
-        sta     L00CE                           ; E5E7 85 CE
+        adc     ADDR_PTR                        ; E5E5 65 CE
+        sta     ADDR_PTR                        ; E5E7 85 CE
         lda     $E9                             ; E5E9 A5 E9
         clc                                     ; E5EB 18
-        adc     L00CE                           ; E5EC 65 CE
-        sta     L00CE                           ; E5EE 85 CE
+        adc     ADDR_PTR                        ; E5EC 65 CE
+        sta     ADDR_PTR                        ; E5EE 85 CE
         rts                                     ; E5F0 60
 
 ; ----------------------------------------------------------------------------
-LE5F1:  stz     $DD                             ; E5F1 64 DD
+StoreByte:
+        stz     CMD_BUF+13                      ; E5F1 64 DD
         ldy     #$10                            ; E5F3 A0 10
         lda     $E4                             ; E5F5 A5 E4
         jsr     Mply_impl                       ; E5F7 20 07 E4
         txa                                     ; E5FA 8A
         clc                                     ; E5FB 18
-        adc     $DD                             ; E5FC 65 DD
-        sta     $DD                             ; E5FE 85 DD
+        adc     CMD_BUF+13                      ; E5FC 65 DD
+        sta     CMD_BUF+13                      ; E5FE 85 DD
         lda     $E5                             ; E600 A5 E5
         clc                                     ; E602 18
-        adc     $DD                             ; E603 65 DD
-        sta     (L00CE)                         ; E605 92 CE
+        adc     CMD_BUF+13                      ; E603 65 DD
+        sta     (ADDR_PTR)                      ; E605 92 CE
         rts                                     ; E607 60
 
 ; ----------------------------------------------------------------------------
-LE608:  jsr     LE3E1                           ; E608 20 E1 E3
+ShowRegs:
+        jsr     LE3E1                           ; E608 20 E1 E3
         lda     #$14                            ; E60B A9 14
         sta     STR_PTR                         ; E60D 85 F6
         lda     #$FE                            ; E60F A9 FE
@@ -1523,22 +1551,22 @@ LE608:  jsr     LE3E1                           ; E608 20 E1 E3
         jsr     StrOut_impl                     ; E613 20 C8 E1
         lda     #$24                            ; E616 A9 24
         jsr     COut_impl                       ; E618 20 DC E1
-        lda     $C9                             ; E61B A5 C9
-        jsr     LE684                           ; E61D 20 84 E6
-        lda     $C8                             ; E620 A5 C8
-        jsr     LE684                           ; E622 20 84 E6
+        lda     SAVE_PC+1                       ; E61B A5 C9
+        jsr     PrintHex                        ; E61D 20 84 E6
+        lda     SAVE_PC                         ; E620 A5 C8
+        jsr     PrintHex                        ; E622 20 84 E6
         lda     #$20                            ; E625 A9 20
         jsr     COut_impl                       ; E627 20 DC E1
         lda     #$24                            ; E62A A9 24
         jsr     COut_impl                       ; E62C 20 DC E1
-        lda     $C4                             ; E62F A5 C4
-        jsr     LE684                           ; E631 20 84 E6
+        lda     SAVE_SR                         ; E62F A5 C4
+        jsr     PrintHex                        ; E631 20 84 E6
         lda     #$20                            ; E634 A9 20
         jsr     COut_impl                       ; E636 20 DC E1
         lda     #$24                            ; E639 A9 24
         jsr     COut_impl                       ; E63B 20 DC E1
-        lda     $C1                             ; E63E A5 C1
-        jsr     LE684                           ; E640 20 84 E6
+        lda     SAVE_A                          ; E63E A5 C1
+        jsr     PrintHex                        ; E640 20 84 E6
         lda     #$0D                            ; E643 A9 0D
         jsr     COut_impl                       ; E645 20 DC E1
         lda     #$28                            ; E648 A9 28
@@ -1548,38 +1576,40 @@ LE608:  jsr     LE3E1                           ; E608 20 E1 E3
         jsr     StrOut_impl                     ; E650 20 C8 E1
         lda     #$24                            ; E653 A9 24
         jsr     COut_impl                       ; E655 20 DC E1
-        lda     $C2                             ; E658 A5 C2
-        jsr     LE684                           ; E65A 20 84 E6
+        lda     SAVE_X                          ; E658 A5 C2
+        jsr     PrintHex                        ; E65A 20 84 E6
         lda     #$20                            ; E65D A9 20
         jsr     COut_impl                       ; E65F 20 DC E1
         lda     #$24                            ; E662 A9 24
         jsr     COut_impl                       ; E664 20 DC E1
-        lda     $C3                             ; E667 A5 C3
-        jsr     LE684                           ; E669 20 84 E6
+        lda     SAVE_Y                          ; E667 A5 C3
+        jsr     PrintHex                        ; E669 20 84 E6
         lda     #$20                            ; E66C A9 20
         jsr     COut_impl                       ; E66E 20 DC E1
         lda     #$24                            ; E671 A9 24
         jsr     COut_impl                       ; E673 20 DC E1
-        lda     $C5                             ; E676 A5 C5
-        jsr     LE684                           ; E678 20 84 E6
+        lda     SAVE_SP                         ; E676 A5 C5
+        jsr     PrintHex                        ; E678 20 84 E6
         lda     #$0D                            ; E67B A9 0D
         jsr     COut_impl                       ; E67D 20 DC E1
         jsr     LE3ED                           ; E680 20 ED E3
         rts                                     ; E683 60
 
 ; ----------------------------------------------------------------------------
-LE684:  ldy     #$10                            ; E684 A0 10
+PrintHex:
+        ldy     #$10                            ; E684 A0 10
         jsr     Div_impl                        ; E686 20 F8 E3
         sty     $C6                             ; E689 84 C6
         sta     $C7                             ; E68B 85 C7
         lda     $C6                             ; E68D A5 C6
-        jsr     LE698                           ; E68F 20 98 E6
+        jsr     PrintNibble                     ; E68F 20 98 E6
         lda     $C7                             ; E692 A5 C7
-        jsr     LE698                           ; E694 20 98 E6
+        jsr     PrintNibble                     ; E694 20 98 E6
         rts                                     ; E697 60
 
 ; ----------------------------------------------------------------------------
-LE698:  cmp     #$0A                            ; E698 C9 0A
+PrintNibble:
+        cmp     #$0A                            ; E698 C9 0A
         bcc     LE6A1                           ; E69A 90 05
         clc                                     ; E69C 18
         adc     #$37                            ; E69D 69 37
@@ -1598,7 +1628,8 @@ LE6A8:  lda     #$C0                            ; E6A8 A9 C0
         jmp     LE6A8                           ; E6B3 4C A8 E6
 
 ; ----------------------------------------------------------------------------
-LE6B6:  stz     STR_PTR                         ; E6B6 64 F6
+SyntaxError:
+        stz     STR_PTR                         ; E6B6 64 F6
         lda     #$FE                            ; E6B8 A9 FE
         sta     STR_PTR+1                       ; E6BA 85 F7
         jsr     StrOut_impl                     ; E6BC 20 C8 E1
@@ -1606,7 +1637,8 @@ LE6B6:  stz     STR_PTR                         ; E6B6 64 F6
         rts                                     ; E6C2 60
 
 ; ----------------------------------------------------------------------------
-LE6C3:  lda     #$36                            ; E6C3 A9 36
+UnknownCmd:
+        lda     #$36                            ; E6C3 A9 36
         sta     STR_PTR                         ; E6C5 85 F6
         lda     #$FE                            ; E6C7 A9 FE
         sta     STR_PTR+1                       ; E6C9 85 F7
@@ -1635,33 +1667,33 @@ HelloMsg:
         .res    242, $FF
 ; ----------------------------------------------------------------------------
         cli                                     ; ED15 58
-        sta     $C1                             ; ED16 85 C1
-        stx     $C2                             ; ED18 86 C2
-        sty     $C3                             ; ED1A 84 C3
+        sta     SAVE_A                          ; ED16 85 C1
+        stx     SAVE_X                          ; ED18 86 C2
+        sty     SAVE_Y                          ; ED1A 84 C3
         pla                                     ; ED1C 68
-        sta     $C4                             ; ED1D 85 C4
+        sta     SAVE_SR                         ; ED1D 85 C4
         pla                                     ; ED1F 68
         plx                                     ; ED20 FA
         sec                                     ; ED21 38
         sbc     #$02                            ; ED22 E9 02
-        sta     $C8                             ; ED24 85 C8
+        sta     SAVE_PC                         ; ED24 85 C8
         bcs     LED29                           ; ED26 B0 01
         dex                                     ; ED28 CA
-LED29:  stx     $C9                             ; ED29 86 C9
+LED29:  stx     SAVE_PC+1                       ; ED29 86 C9
         tsx                                     ; ED2B BA
-        stx     $C5                             ; ED2C 86 C5
+        stx     SAVE_SP                         ; ED2C 86 C5
         ldx     #$FF                            ; ED2E A2 FF
         txs                                     ; ED30 9A
         jsr     Monitor_impl                    ; ED31 20 6D E4
-        ldx     $C9                             ; ED34 A6 C9
-        lda     $C8                             ; ED36 A5 C8
+        ldx     SAVE_PC+1                       ; ED34 A6 C9
+        lda     SAVE_PC                         ; ED36 A5 C8
         clc                                     ; ED38 18
         adc     #$02                            ; ED39 69 02
         bcc     LED3E                           ; ED3B 90 01
         inx                                     ; ED3D E8
 LED3E:  phx                                     ; ED3E DA
         pha                                     ; ED3F 48
-        lda     $C4                             ; ED40 A5 C4
+        lda     SAVE_SR                         ; ED40 A5 C4
         pha                                     ; ED42 48
         rti                                     ; ED43 40
 
