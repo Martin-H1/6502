@@ -1,5 +1,5 @@
 ; da65 V2.19 - Git 357f64e
-; Created:    2027-01-01 20:48:01
+; Created:    2027-01-01 21:08:32
 ; Input file: image.65p
 ; Page:       1
 
@@ -812,7 +812,8 @@ LcdInit:jsr     SelHalfA                        ; E113 20 64 E2
         lda     #$C0                            ; E116 A9 C0
         sta     VIA_PORTA                       ; E118 8D 01 7F
         jsr     LcdCmd                          ; E11B 20 8C E2
-LE11E:  jsr     SelHalfA                        ; E11E 20 64 E2
+HomeP_impl:
+        jsr     SelHalfA                        ; E11E 20 64 E2
         lda     #$B8                            ; E121 A9 B8
         sta     VIA_PORTA                       ; E123 8D 01 7F
         jsr     LcdCmd                          ; E126 20 8C E2
@@ -856,14 +857,14 @@ LE169:  lda     Bitmap,y                        ; E169 B9 00 F3
         bne     LE169                           ; E172 D0 F5
         ldy     #$00                            ; E174 A0 00
         jsr     LcdSetPos                       ; E176 20 2B E1
-LE179:  lda     LF400,y                         ; E179 B9 00 F4
+LE179:  lda     Bitmap+256,y                    ; E179 B9 00 F4
         sta     BOUT_BYTE                       ; E17C 85 FD
         jsr     BOut_impl                       ; E17E 20 28 E2
         iny                                     ; E181 C8
         bne     LE179                           ; E182 D0 F5
         ldy     #$00                            ; E184 A0 00
         jsr     LcdSetPos                       ; E186 20 2B E1
-LE189:  lda     LF500,y                         ; E189 B9 00 F5
+LE189:  lda     Bitmap+512,y                    ; E189 B9 00 F5
         sta     BOUT_BYTE                       ; E18C 85 FD
         jsr     BOut_impl                       ; E18E 20 28 E2
         iny                                     ; E191 C8
@@ -961,9 +962,7 @@ LE213:  jsr     CrLf_impl                       ; E213 20 9F E2
 ; ----------------------------------------------------------------------------
 LE219:  lda     MENU_PAGE                       ; E219 A5 F3
         eor     #$01                            ; E21B 49 01
-        .byte   $85                             ; E21D 85
-HomeP_impl:
-        .byte   $F3                             ; E21E F3
+        sta     MENU_PAGE                       ; E21D 85 F3
         ply                                     ; E21F 7A
         plx                                     ; E220 FA
         rts                                     ; E221 60
@@ -1068,7 +1067,7 @@ CrLf_impl:
         rts                                     ; E2B4 60
 
 ; ----------------------------------------------------------------------------
-LE2B5:  jsr     LE11E                           ; E2B5 20 1E E1
+LE2B5:  jsr     HomeP_impl                      ; E2B5 20 1E E1
         rts                                     ; E2B8 60
 
 ; ----------------------------------------------------------------------------
@@ -1098,7 +1097,7 @@ Cls_impl:
         lda     #$01                            ; E2E2 A9 01
         bit     MENU_PAGE                       ; E2E4 24 F3
         bne     LE303                           ; E2E6 D0 1B
-LE2E8:  jsr     LE11E                           ; E2E8 20 1E E1
+LE2E8:  jsr     HomeP_impl                      ; E2E8 20 1E E1
         lda     #$00                            ; E2EB A9 00
         sta     BOUT_BYTE                       ; E2ED 85 FD
         ldy     #$08                            ; E2EF A0 08
@@ -1108,7 +1107,7 @@ LE2F3:  jsr     BOut_impl                       ; E2F3 20 28 E2
         bne     LE2F3                           ; E2F7 D0 FA
         dey                                     ; E2F9 88
         bne     LE2F1                           ; E2FA D0 F5
-        jsr     LE11E                           ; E2FC 20 1E E1
+        jsr     HomeP_impl                      ; E2FC 20 1E E1
         jsr     RestoreRegs                     ; E2FF 20 ED E3
         rts                                     ; E302 60
 
@@ -1699,6 +1698,7 @@ HelloMsg:
 ; ----------------------------------------------------------------------------
         .res    4, $FF
 ; ----------------------------------------------------------------------------
+HelloDemo:
         jsr     cls                             ; EC10 20 25 EE
         lda     #$00                            ; EC13 A9 00
         sta     STR_PTR                         ; EC15 85 F6
@@ -1710,6 +1710,7 @@ HelloMsg:
         brk                                     ; EC22 00
         .res    242, $FF
 ; ----------------------------------------------------------------------------
+BrkHandler:
         cli                                     ; ED15 58
         sta     SAVE_A                          ; ED16 85 C1
         stx     SAVE_X                          ; ED18 86 C2
@@ -1768,7 +1769,7 @@ creturn:jsr     CrLf_impl                       ; EE29 20 9F E2
         rts                                     ; EE2C 60
 
 ; ----------------------------------------------------------------------------
-homep:  jsr     LE11E                           ; EE2D 20 1E E1
+homep:  jsr     HomeP_impl                      ; EE2D 20 1E E1
         rts                                     ; EE30 60
 
 ; ----------------------------------------------------------------------------
@@ -2202,8 +2203,7 @@ Bitmap: .res    8, $00
         .byte   $8E,$06,$06,$06,$06,$8C,$8C,$00 ; F3E0 8E 06 06 06 06 8C 8C 00
         .byte   $00,$F8,$FC,$8E,$06,$06,$06,$8E ; F3E8 00 F8 FC 8E 06 06 06 8E
         .byte   $FC,$F8,$00,$00,$00,$00,$00,$FF ; F3F0 FC F8 00 00 00 00 00 FF
-        .res    8, $00
-LF400:  .res    8, $00
+        .res    16, $00
         .byte   $FF,$00,$00,$FF,$00,$00,$00,$03 ; F408 FF 00 00 FF 00 00 00 03
         .byte   $0F,$1F,$3F,$3F,$7F,$7F,$7F,$7F ; F410 0F 1F 3F 3F 7F 7F 7F 7F
         .byte   $7F,$3F,$1F,$2F,$33,$3E,$1F,$1F ; F418 7F 3F 1F 2F 33 3E 1F 1F
@@ -2233,8 +2233,7 @@ LF400:  .res    8, $00
         .byte   $6F,$58,$10,$58,$3F,$00,$1F,$00 ; F4E0 6F 58 10 58 3F 00 1F 00
         .byte   $07,$1B,$10,$10,$1B,$00,$09,$1B ; F4E8 07 1B 10 10 1B 00 09 1B
         .byte   $12,$1E,$0D,$00,$00,$00,$00,$FF ; F4F0 12 1E 0D 00 00 00 00 FF
-        .res    8, $00
-LF500:  .res    8, $00
+        .res    16, $00
         .byte   $3F,$40,$40,$47,$4F,$4F,$4F,$4F ; F508 3F 40 40 47 4F 4F 4F 4F
         .res    32, $4F
         .byte   $4F,$40,$40,$40,$40,$40,$40,$40 ; F530 4F 40 40 40 40 40 40 40
