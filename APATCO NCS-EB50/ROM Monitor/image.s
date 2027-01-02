@@ -1,5 +1,5 @@
 ; da65 V2.19 - Git 357f64e
-; Created:    2027-01-01 19:48:37
+; Created:    2027-01-01 20:25:34
 ; Input file: image.65p
 ; Page:       1
 
@@ -34,9 +34,11 @@ NEGSQ_HI        := $0800
 CTX_A           := $7E00
 CTX_X           := $7E02
 CTX_Y           := $7E04
+CTX_PC          := $7E06
 CTX_SP          := $7E0A
 CTX_SR          := $7E0C
 CPU_TYPE        := $7E10
+SAVE_PCR        := $7E14
 IRQ_VEC         := $7E70
 NMI_VEC         := $7E72
 SHADOW_VECS     := $7EFA
@@ -47,6 +49,11 @@ VIA_DDRA        := $7F03
 VIA_T2CL        := $7F08
 VIA_SR          := $7F0A
 VIA_ACR         := $7F0B
+USB_PORTB       := $7F20
+USB_PORTA       := $7F21
+USB_DDRB        := $7F22
+USB_DDRA        := $7F23
+USB_PCR         := $7F2C
 ; ----------------------------------------------------------------------------
 Header: .byte   "WDC"                           ; 8000 57 44 43
         .byte   $FF                             ; 8003 FF
@@ -166,7 +173,7 @@ L818A:  lda     #$01                            ; 818A A9 01
         sta     NMI_VEC                         ; 819F 8D 72 7E
         lda     #$84                            ; 81A2 A9 84
         sta     NMI_VEC+1                       ; 81A4 8D 73 7E
-        jsr     L8475                           ; 81A7 20 75 84
+        jsr     UsbInit                         ; 81A7 20 75 84
         rts                                     ; 81AA 60
 
 ; ----------------------------------------------------------------------------
@@ -175,67 +182,68 @@ L81AD:  lda     $00,x                           ; 81AD B5 00
         sta     $7E15,x                         ; 81AF 9D 15 7E
         dex                                     ; 81B2 CA
         bpl     L81AD                           ; 81B3 10 F8
-L81B5:  jsr     L84C3                           ; 81B5 20 C3 84
+WdcSync:jsr     HostRecv                        ; 81B5 20 C3 84
 L81B8:  cmp     #$55                            ; 81B8 C9 55
-        bne     L81B5                           ; 81BA D0 F9
-        jsr     L84C3                           ; 81BC 20 C3 84
+        bne     WdcSync                         ; 81BA D0 F9
+        jsr     HostRecv                        ; 81BC 20 C3 84
         cmp     #$AA                            ; 81BF C9 AA
         bne     L81B8                           ; 81C1 D0 F5
         lda     #$CC                            ; 81C3 A9 CC
-        jsr     L84E5                           ; 81C5 20 E5 84
-        jsr     L84C3                           ; 81C8 20 C3 84
+        jsr     HostSend                        ; 81C5 20 E5 84
+        jsr     HostRecv                        ; 81C8 20 C3 84
         sec                                     ; 81CB 38
         sbc     #$00                            ; 81CC E9 00
         cmp     #$0A                            ; 81CE C9 0A
-        bcs     L81B5                           ; 81D0 B0 E3
+        bcs     WdcSync                         ; 81D0 B0 E3
         asl     a                               ; 81D2 0A
         tax                                     ; 81D3 AA
         lda     #$81                            ; 81D4 A9 81
         pha                                     ; 81D6 48
         lda     #$B4                            ; 81D7 A9 B4
         pha                                     ; 81D9 48
-        lda     L81E4,x                         ; 81DA BD E4 81
+        lda     WdcCmdTable+1,x                 ; 81DA BD E4 81
         pha                                     ; 81DD 48
-        lda     L81E3,x                         ; 81DE BD E3 81
+        lda     WdcCmdTable,x                   ; 81DE BD E3 81
         pha                                     ; 81E1 48
         rts                                     ; 81E2 60
 
 ; ----------------------------------------------------------------------------
-L81E3:  .byte   $F6                             ; 81E3 F6
-L81E4:  sta     (FONT_PTR,x)                    ; 81E4 81 FB
-        sta     ($2E,x)                         ; 81E6 81 2E
-        .byte   $82                             ; 81E8 82
-        bcs     L816D                           ; 81E9 B0 82
-        php                                     ; 81EB 08
-        .byte   $83                             ; 81EC 83
-        txs                                     ; 81ED 9A
-        .byte   $83                             ; 81EE 83
-        cmp     LCD83                           ; 81EF CD 83 CD
-        .byte   $83                             ; 81F2 83
-        cpx     #$83                            ; 81F3 E0 83
-        sbc     ($83),y                         ; 81F5 F1 83
+WdcCmdTable:
+        .word   Cmd0_Status-1                   ; 81E3 F6 81
+        .word   Cmd1_LinkTest-1                 ; 81E5 FB 81
+        .word   Cmd2_Write-1                    ; 81E7 2E 82
+        .word   Cmd3_Read-1                     ; 81E9 B0 82
+        .word   Cmd4_Info-1                     ; 81EB 08 83
+        .word   Cmd5_Run-1                      ; 81ED 9A 83
+        .word   L83CE-1                         ; 81EF CD 83
+        .word   L83CE-1                         ; 81F1 CD 83
+        .word   L83E1-1                         ; 81F3 E0 83
+        .word   L83F2-1                         ; 81F5 F1 83
+; ----------------------------------------------------------------------------
+Cmd0_Status:
         lda     #$00                            ; 81F7 A9 00
-        jmp     L84E5                           ; 81F9 4C E5 84
+        jmp     HostSend                        ; 81F9 4C E5 84
 
 ; ----------------------------------------------------------------------------
+Cmd1_LinkTest:
         lda     #$00                            ; 81FC A9 00
         sta     $02                             ; 81FE 85 02
-        jsr     L84C3                           ; 8200 20 C3 84
+        jsr     HostRecv                        ; 8200 20 C3 84
         sta     $00                             ; 8203 85 00
-        jsr     L84C3                           ; 8205 20 C3 84
+        jsr     HostRecv                        ; 8205 20 C3 84
         sta     $01                             ; 8208 85 01
         ora     $00                             ; 820A 05 00
         beq     L822E                           ; 820C F0 20
         lda     $00                             ; 820E A5 00
         beq     L8214                           ; 8210 F0 02
         inc     $01                             ; 8212 E6 01
-L8214:  jsr     L84C3                           ; 8214 20 C3 84
+L8214:  jsr     HostRecv                        ; 8214 20 C3 84
         cmp     $02                             ; 8217 C5 02
         beq     L8220                           ; 8219 F0 05
-L821B:  jsr     L852B                           ; 821B 20 2B 85
+L821B:  jsr     LinkError                       ; 821B 20 2B 85
         bra     L821B                           ; 821E 80 FB
 L8220:  inc     a                               ; 8220 1A
-        jsr     L84E5                           ; 8221 20 E5 84
+        jsr     HostSend                        ; 8221 20 E5 84
         inc     $02                             ; 8224 E6 02
         dec     $00                             ; 8226 C6 00
         bne     L8214                           ; 8228 D0 EA
@@ -244,11 +252,12 @@ L8220:  inc     a                               ; 8220 1A
 L822E:  rts                                     ; 822E 60
 
 ; ----------------------------------------------------------------------------
-        jsr     L84C3                           ; 822F 20 C3 84
+Cmd2_Write:
+        jsr     HostRecv                        ; 822F 20 C3 84
         sta     $00                             ; 8232 85 00
-        jsr     L84C3                           ; 8234 20 C3 84
+        jsr     HostRecv                        ; 8234 20 C3 84
         sta     $01                             ; 8237 85 01
-        jsr     L84C3                           ; 8239 20 C3 84
+        jsr     HostRecv                        ; 8239 20 C3 84
         sta     $02                             ; 823C 85 02
         lda     #$00                            ; 823E A9 00
         cmp     $02                             ; 8240 C5 02
@@ -265,9 +274,9 @@ L822E:  rts                                     ; 822E 60
         lda     #$01                            ; 8256 A9 01
         sta     $7E1A                           ; 8258 8D 1A 7E
         bra     L8296                           ; 825B 80 39
-L825D:  jsr     L84C3                           ; 825D 20 C3 84
+L825D:  jsr     HostRecv                        ; 825D 20 C3 84
         sta     $03                             ; 8260 85 03
-        jsr     L84C3                           ; 8262 20 C3 84
+        jsr     HostRecv                        ; 8262 20 C3 84
         sta     $04                             ; 8265 85 04
         ora     $03                             ; 8267 05 03
         beq     L82A8                           ; 8269 F0 3D
@@ -282,11 +291,11 @@ L8273:  lda     $01                             ; 8273 A5 01
         cmp     #$05                            ; 827B C9 05
         bcs     L828A                           ; 827D B0 0B
         tay                                     ; 827F A8
-        jsr     L84C3                           ; 8280 20 C3 84
+        jsr     HostRecv                        ; 8280 20 C3 84
         sta     $7E15,y                         ; 8283 99 15 7E
         ldy     #$00                            ; 8286 A0 00
         beq     L8296                           ; 8288 F0 0C
-L828A:  jsr     L84C3                           ; 828A 20 C3 84
+L828A:  jsr     HostRecv                        ; 828A 20 C3 84
         ldx     CPU_TYPE                        ; 828D AE 10 7E
         bne     L8296                           ; 8290 D0 04
         sta     ($00),y                         ; 8292 91 00
@@ -306,15 +315,16 @@ L82A8:  lda     $7E1A                           ; 82A8 AD 1A 7E
 L82B0:  rts                                     ; 82B0 60
 
 ; ----------------------------------------------------------------------------
-        jsr     L84C3                           ; 82B1 20 C3 84
+Cmd3_Read:
+        jsr     HostRecv                        ; 82B1 20 C3 84
         sta     $00                             ; 82B4 85 00
-        jsr     L84C3                           ; 82B6 20 C3 84
+        jsr     HostRecv                        ; 82B6 20 C3 84
         sta     $01                             ; 82B9 85 01
-        jsr     L84C3                           ; 82BB 20 C3 84
+        jsr     HostRecv                        ; 82BB 20 C3 84
         sta     $02                             ; 82BE 85 02
-        jsr     L84C3                           ; 82C0 20 C3 84
+        jsr     HostRecv                        ; 82C0 20 C3 84
         sta     $03                             ; 82C3 85 03
-        jsr     L84C3                           ; 82C5 20 C3 84
+        jsr     HostRecv                        ; 82C5 20 C3 84
         sta     $04                             ; 82C8 85 04
         ora     $03                             ; 82CA 05 03
         beq     L8308                           ; 82CC F0 3A
@@ -336,7 +346,7 @@ L82EA:  lda     CPU_TYPE                        ; 82EA AD 10 7E
         bne     L82F3                           ; 82ED D0 04
         lda     ($00),y                         ; 82EF B1 00
         bra     L82F3                           ; 82F1 80 00
-L82F3:  jsr     L84E5                           ; 82F3 20 E5 84
+L82F3:  jsr     HostSend                        ; 82F3 20 E5 84
         inc     $00                             ; 82F6 E6 00
         bne     L8300                           ; 82F8 D0 06
         inc     $01                             ; 82FA E6 01
@@ -349,66 +359,68 @@ L8300:  dec     $03                             ; 8300 C6 03
 L8308:  rts                                     ; 8308 60
 
 ; ----------------------------------------------------------------------------
+Cmd4_Info:
         lda     #$00                            ; 8309 A9 00
-        jsr     L84E5                           ; 830B 20 E5 84
+        jsr     HostSend                        ; 830B 20 E5 84
         lda     #$7E                            ; 830E A9 7E
-        jsr     L84E5                           ; 8310 20 E5 84
+        jsr     HostSend                        ; 8310 20 E5 84
         lda     #$00                            ; 8313 A9 00
-        jsr     L84E5                           ; 8315 20 E5 84
+        jsr     HostSend                        ; 8315 20 E5 84
         lda     CPU_TYPE                        ; 8318 AD 10 7E
-        jsr     L84E5                           ; 831B 20 E5 84
+        jsr     HostSend                        ; 831B 20 E5 84
         lda     #$50                            ; 831E A9 50
-        jsr     L84E5                           ; 8320 20 E5 84
+        jsr     HostSend                        ; 8320 20 E5 84
         lda     #$00                            ; 8323 A9 00
-        jsr     L84E5                           ; 8325 20 E5 84
+        jsr     HostSend                        ; 8325 20 E5 84
         lda     #$7E                            ; 8328 A9 7E
-        jsr     L84E5                           ; 832A 20 E5 84
+        jsr     HostSend                        ; 832A 20 E5 84
         lda     #$00                            ; 832D A9 00
-        jsr     L84E5                           ; 832F 20 E5 84
+        jsr     HostSend                        ; 832F 20 E5 84
         lda     #$00                            ; 8332 A9 00
-        jsr     L84E5                           ; 8334 20 E5 84
+        jsr     HostSend                        ; 8334 20 E5 84
         lda     #$80                            ; 8337 A9 80
-        jsr     L84E5                           ; 8339 20 E5 84
+        jsr     HostSend                        ; 8339 20 E5 84
         lda     #$00                            ; 833C A9 00
-        jsr     L84E5                           ; 833E 20 E5 84
+        jsr     HostSend                        ; 833E 20 E5 84
         lda     #$FA                            ; 8341 A9 FA
-        jsr     L84E5                           ; 8343 20 E5 84
+        jsr     HostSend                        ; 8343 20 E5 84
         lda     #$7E                            ; 8346 A9 7E
-        jsr     L84E5                           ; 8348 20 E5 84
+        jsr     HostSend                        ; 8348 20 E5 84
         lda     #$00                            ; 834B A9 00
-        jsr     L84E5                           ; 834D 20 E5 84
+        jsr     HostSend                        ; 834D 20 E5 84
         lda     #$00                            ; 8350 A9 00
-        jsr     L84E5                           ; 8352 20 E5 84
+        jsr     HostSend                        ; 8352 20 E5 84
         lda     #$7F                            ; 8355 A9 7F
-        jsr     L84E5                           ; 8357 20 E5 84
+        jsr     HostSend                        ; 8357 20 E5 84
         lda     #$00                            ; 835A A9 00
-        jsr     L84E5                           ; 835C 20 E5 84
+        jsr     HostSend                        ; 835C 20 E5 84
         lda     #$FA                            ; 835F A9 FA
-        jsr     L84E5                           ; 8361 20 E5 84
+        jsr     HostSend                        ; 8361 20 E5 84
         lda     #$FF                            ; 8364 A9 FF
-        jsr     L84E5                           ; 8366 20 E5 84
+        jsr     HostSend                        ; 8366 20 E5 84
         lda     #$00                            ; 8369 A9 00
-        jsr     L84E5                           ; 836B 20 E5 84
+        jsr     HostSend                        ; 836B 20 E5 84
         lda     #$20                            ; 836E A9 20
-        jsr     L84E5                           ; 8370 20 E5 84
+        jsr     HostSend                        ; 8370 20 E5 84
         lda     #$7F                            ; 8373 A9 7F
-        jsr     L84E5                           ; 8375 20 E5 84
+        jsr     HostSend                        ; 8375 20 E5 84
         lda     #$00                            ; 8378 A9 00
-        jsr     L84E5                           ; 837A 20 E5 84
+        jsr     HostSend                        ; 837A 20 E5 84
         lda     #$FF                            ; 837D A9 FF
-        jsr     L84E5                           ; 837F 20 E5 84
+        jsr     HostSend                        ; 837F 20 E5 84
         lda     #$7F                            ; 8382 A9 7F
-        jsr     L84E5                           ; 8384 20 E5 84
+        jsr     HostSend                        ; 8384 20 E5 84
         lda     #$00                            ; 8387 A9 00
-        jsr     L84E5                           ; 8389 20 E5 84
+        jsr     HostSend                        ; 8389 20 E5 84
         lda     #$FF                            ; 838C A9 FF
-        jsr     L84E5                           ; 838E 20 E5 84
+        jsr     HostSend                        ; 838E 20 E5 84
         lda     #$FF                            ; 8391 A9 FF
-        jsr     L84E5                           ; 8393 20 E5 84
+        jsr     HostSend                        ; 8393 20 E5 84
         lda     #$FF                            ; 8396 A9 FF
-        jmp     L84E5                           ; 8398 4C E5 84
+        jmp     HostSend                        ; 8398 4C E5 84
 
 ; ----------------------------------------------------------------------------
+Cmd5_Run:
         jsr     L8524                           ; 839B 20 24 85
         ldx     #$04                            ; 839E A2 04
 L83A0:  lda     $7E15,x                         ; 83A0 BD 15 7E
@@ -421,9 +433,9 @@ L83AD:  ldx     CTX_SP                          ; 83AD AE 0A 7E
         txs                                     ; 83B0 9A
         ldx     CTX_X                           ; 83B1 AE 02 7E
         ldy     CTX_Y                           ; 83B4 AC 04 7E
-        lda     $7E07                           ; 83B7 AD 07 7E
+        lda     CTX_PC+1                        ; 83B7 AD 07 7E
         pha                                     ; 83BA 48
-        lda     $7E06                           ; 83BB AD 06 7E
+        lda     CTX_PC                          ; 83BB AD 06 7E
         pha                                     ; 83BE 48
         lda     CTX_SR                          ; 83BF AD 0C 7E
         pha                                     ; 83C2 48
@@ -434,50 +446,50 @@ L83AD:  ldx     CTX_SP                          ; 83AD AE 0A 7E
 
 ; ----------------------------------------------------------------------------
 L83CC:  bra     L83AD                           ; 83CC 80 DF
-        rts                                     ; 83CE 60
+L83CE:  rts                                     ; 83CE 60
 
 ; ----------------------------------------------------------------------------
-        jmp     L84E5                           ; 83CF 4C E5 84
+        jmp     HostSend                        ; 83CF 4C E5 84
 
 ; ----------------------------------------------------------------------------
         lda     #$24                            ; 83D2 A9 24
-        jsr     L84E5                           ; 83D4 20 E5 84
+        jsr     HostSend                        ; 83D4 20 E5 84
         lda     #$80                            ; 83D7 A9 80
-        jsr     L84E5                           ; 83D9 20 E5 84
+        jsr     HostSend                        ; 83D9 20 E5 84
         lda     #$00                            ; 83DC A9 00
-        jmp     L84E5                           ; 83DE 4C E5 84
+        jmp     HostSend                        ; 83DE 4C E5 84
 
 ; ----------------------------------------------------------------------------
-        jsr     L83F0                           ; 83E1 20 F0 83
+L83E1:  jsr     L83F0                           ; 83E1 20 F0 83
         bcc     L83EB                           ; 83E4 90 05
         lda     #$01                            ; 83E6 A9 01
-        jmp     L84E5                           ; 83E8 4C E5 84
+        jmp     HostSend                        ; 83E8 4C E5 84
 
 ; ----------------------------------------------------------------------------
 L83EB:  lda     #$00                            ; 83EB A9 00
-        jmp     L84E5                           ; 83ED 4C E5 84
+        jmp     HostSend                        ; 83ED 4C E5 84
 
 ; ----------------------------------------------------------------------------
 L83F0:  clc                                     ; 83F0 18
         rts                                     ; 83F1 60
 
 ; ----------------------------------------------------------------------------
-        jsr     L84C3                           ; 83F2 20 C3 84
+L83F2:  jsr     HostRecv                        ; 83F2 20 C3 84
         jsr     L8404                           ; 83F5 20 04 84
         bcc     L83FF                           ; 83F8 90 05
         lda     #$01                            ; 83FA A9 01
-        jmp     L84E5                           ; 83FC 4C E5 84
+        jmp     HostSend                        ; 83FC 4C E5 84
 
 ; ----------------------------------------------------------------------------
 L83FF:  lda     #$00                            ; 83FF A9 00
-        jmp     L84E5                           ; 8401 4C E5 84
+        jmp     HostSend                        ; 8401 4C E5 84
 
 ; ----------------------------------------------------------------------------
 L8404:  clc                                     ; 8404 18
         rts                                     ; 8405 60
 
 ; ----------------------------------------------------------------------------
-        inc     $7E11                           ; 8406 EE 11 7E
+WdcIrq: inc     $7E11                           ; 8406 EE 11 7E
         pha                                     ; 8409 48
         phx                                     ; 840A DA
         tsx                                     ; 840B BA
@@ -494,7 +506,7 @@ L841B:  lda     #$02                            ; 841B A9 02
         jmp     L842F                           ; 841D 4C 2F 84
 
 ; ----------------------------------------------------------------------------
-        pha                                     ; 8420 48
+WdcNmi: pha                                     ; 8420 48
         lda     $7E11                           ; 8421 AD 11 7E
         bne     L842D                           ; 8424 D0 07
         inc     $7E11                           ; 8426 EE 11 7E
@@ -512,9 +524,9 @@ L842F:  sta     $7E13                           ; 842F 8D 13 7E
         pla                                     ; 843C 68
         sta     CTX_SR                          ; 843D 8D 0C 7E
         pla                                     ; 8440 68
-        sta     $7E06                           ; 8441 8D 06 7E
+        sta     CTX_PC                          ; 8441 8D 06 7E
         pla                                     ; 8444 68
-        sta     $7E07                           ; 8445 8D 07 7E
+        sta     CTX_PC+1                        ; 8445 8D 07 7E
         stz     $7E0E                           ; 8448 9C 0E 7E
         stz     $7E0F                           ; 844B 9C 0F 7E
         stz     $7E08                           ; 844E 9C 08 7E
@@ -531,41 +543,42 @@ L842F:  sta     $7E13                           ; 842F 8D 13 7E
 
 ; ----------------------------------------------------------------------------
 L846C:  lda     $7E13                           ; 846C AD 13 7E
-        jsr     L84E5                           ; 846F 20 E5 84
+        jsr     HostSend                        ; 846F 20 E5 84
         jmp     WdcMain                         ; 8472 4C AB 81
 
 ; ----------------------------------------------------------------------------
-L8475:  lda     #$00                            ; 8475 A9 00
+UsbInit:lda     #$00                            ; 8475 A9 00
         sta     $7F2B                           ; 8477 8D 2B 7F
         lda     #$00                            ; 847A A9 00
-        sta     $7F2C                           ; 847C 8D 2C 7F
-        sta     $7E14                           ; 847F 8D 14 7E
+        sta     USB_PCR                         ; 847C 8D 2C 7F
+        sta     SAVE_PCR                        ; 847F 8D 14 7E
         lda     #$18                            ; 8482 A9 18
-        sta     $7F20                           ; 8484 8D 20 7F
+        sta     USB_PORTB                       ; 8484 8D 20 7F
         lda     #$1C                            ; 8487 A9 1C
-        sta     $7F22                           ; 8489 8D 22 7F
+        sta     USB_DDRB                        ; 8489 8D 22 7F
         sta     $7E1D                           ; 848C 8D 1D 7E
         lda     #$00                            ; 848F A9 00
-        sta     $7F23                           ; 8491 8D 23 7F
+        sta     USB_DDRA                        ; 8491 8D 23 7F
         sta     $7E1E                           ; 8494 8D 1E 7E
-        lda     $7F20                           ; 8497 AD 20 7F
+        lda     USB_PORTB                       ; 8497 AD 20 7F
         pha                                     ; 849A 48
         and     #$EF                            ; 849B 29 EF
-        sta     $7F20                           ; 849D 8D 20 7F
+        sta     USB_PORTB                       ; 849D 8D 20 7F
         ldx     #$5D                            ; 84A0 A2 5D
-        jsr     L8512                           ; 84A2 20 12 85
+        jsr     Delay                           ; 84A2 20 12 85
         pla                                     ; 84A5 68
-        sta     $7F20                           ; 84A6 8D 20 7F
+        sta     USB_PORTB                       ; 84A6 8D 20 7F
         lda     #$20                            ; 84A9 A9 20
-L84AB:  bit     $7F20                           ; 84AB 2C 20 7F
+L84AB:  bit     USB_PORTB                       ; 84AB 2C 20 7F
         bne     L84AB                           ; 84AE D0 FB
         rts                                     ; 84B0 60
 
 ; ----------------------------------------------------------------------------
+HostPoll:
         lda     #$00                            ; 84B1 A9 00
-        sta     $7F23                           ; 84B3 8D 23 7F
+        sta     USB_DDRA                        ; 84B3 8D 23 7F
         lda     #$02                            ; 84B6 A9 02
-        bit     $7F20                           ; 84B8 2C 20 7F
+        bit     USB_PORTB                       ; 84B8 2C 20 7F
         bne     L84C0                           ; 84BB D0 03
         lda     #$01                            ; 84BD A9 01
         rts                                     ; 84BF 60
@@ -575,70 +588,73 @@ L84C0:  lda     #$00                            ; 84C0 A9 00
         rts                                     ; 84C2 60
 
 ; ----------------------------------------------------------------------------
-L84C3:  lda     #$00                            ; 84C3 A9 00
-        sta     $7F23                           ; 84C5 8D 23 7F
+HostRecv:
+        lda     #$00                            ; 84C3 A9 00
+        sta     USB_DDRA                        ; 84C5 8D 23 7F
         lda     #$02                            ; 84C8 A9 02
-L84CA:  bit     $7F20                           ; 84CA 2C 20 7F
+L84CA:  bit     USB_PORTB                       ; 84CA 2C 20 7F
         bne     L84CA                           ; 84CD D0 FB
-        lda     $7F20                           ; 84CF AD 20 7F
+        lda     USB_PORTB                       ; 84CF AD 20 7F
         ora     #$08                            ; 84D2 09 08
         tax                                     ; 84D4 AA
         and     #$F7                            ; 84D5 29 F7
-        sta     $7F20                           ; 84D7 8D 20 7F
+        sta     USB_PORTB                       ; 84D7 8D 20 7F
         nop                                     ; 84DA EA
         nop                                     ; 84DB EA
         nop                                     ; 84DC EA
         nop                                     ; 84DD EA
-        lda     $7F21                           ; 84DE AD 21 7F
-        stx     $7F20                           ; 84E1 8E 20 7F
+        lda     USB_PORTA                       ; 84DE AD 21 7F
+        stx     USB_PORTB                       ; 84E1 8E 20 7F
         rts                                     ; 84E4 60
 
 ; ----------------------------------------------------------------------------
-L84E5:  ldx     #$00                            ; 84E5 A2 00
-        stx     $7F23                           ; 84E7 8E 23 7F
-        sta     $7F21                           ; 84EA 8D 21 7F
+HostSend:
+        ldx     #$00                            ; 84E5 A2 00
+        stx     USB_DDRA                        ; 84E7 8E 23 7F
+        sta     USB_PORTA                       ; 84EA 8D 21 7F
         lda     #$01                            ; 84ED A9 01
-L84EF:  bit     $7F20                           ; 84EF 2C 20 7F
+L84EF:  bit     USB_PORTB                       ; 84EF 2C 20 7F
         bne     L84EF                           ; 84F2 D0 FB
-        lda     $7F20                           ; 84F4 AD 20 7F
+        lda     USB_PORTB                       ; 84F4 AD 20 7F
         tax                                     ; 84F7 AA
         ora     #$04                            ; 84F8 09 04
-        sta     $7F20                           ; 84FA 8D 20 7F
+        sta     USB_PORTB                       ; 84FA 8D 20 7F
         lda     #$FF                            ; 84FD A9 FF
-        sta     $7F23                           ; 84FF 8D 23 7F
+        sta     USB_DDRA                        ; 84FF 8D 23 7F
         txa                                     ; 8502 8A
         and     #$FB                            ; 8503 29 FB
-        sta     $7F20                           ; 8505 8D 20 7F
-        lda     $7F21                           ; 8508 AD 21 7F
+        sta     USB_PORTB                       ; 8505 8D 20 7F
+        lda     USB_PORTA                       ; 8508 AD 21 7F
         ldx     #$00                            ; 850B A2 00
-        stx     $7F23                           ; 850D 8E 23 7F
+        stx     USB_DDRA                        ; 850D 8E 23 7F
         rts                                     ; 8510 60
 
 ; ----------------------------------------------------------------------------
         rts                                     ; 8511 60
 
 ; ----------------------------------------------------------------------------
-L8512:  phx                                     ; 8512 DA
+Delay:  phx                                     ; 8512 DA
         ldx     #$00                            ; 8513 A2 00
 L8515:  dex                                     ; 8515 CA
         bne     L8515                           ; 8516 D0 FD
         plx                                     ; 8518 FA
         dex                                     ; 8519 CA
-        bne     L8512                           ; 851A D0 F6
+        bne     Delay                           ; 851A D0 F6
         rts                                     ; 851C 60
 
 ; ----------------------------------------------------------------------------
-        lda     $7F2C                           ; 851D AD 2C 7F
-        sta     $7E14                           ; 8520 8D 14 7E
+        lda     USB_PCR                         ; 851D AD 2C 7F
+        sta     SAVE_PCR                        ; 8520 8D 14 7E
         rts                                     ; 8523 60
 
 ; ----------------------------------------------------------------------------
-L8524:  lda     $7E14                           ; 8524 AD 14 7E
-        sta     $7F2C                           ; 8527 8D 2C 7F
+L8524:  lda     SAVE_PCR                        ; 8524 AD 14 7E
+        sta     USB_PCR                         ; 8527 8D 2C 7F
         rts                                     ; 852A 60
 
 ; ----------------------------------------------------------------------------
-L852B:  rts                                     ; 852B 60
+LinkError:
+        rts                                     ; 852B 60
 
 ; ----------------------------------------------------------------------------
 L852C:  rts                                     ; 852C 60
@@ -653,8 +669,7 @@ L852C:  rts                                     ; 852C 60
         rts                                     ; 852F 60
 
 ; ----------------------------------------------------------------------------
-        .res    18515, $00
-LCD83:  .res    4733, $00
+        .res    23248, $00
 Reset:  stz     PORTB_BASE                      ; E000 64 F4
         stz     MENU_PAGE                       ; E002 64 F3
         stz     FONT_PTR                        ; E004 64 FB
