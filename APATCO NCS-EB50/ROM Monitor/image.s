@@ -1,5 +1,5 @@
 ; da65 V2.19 - Git 357f64e
-; Created:    2027-01-01 16:07:19
+; Created:    2027-01-01 19:48:37
 ; Input file: image.65p
 ; Page:       1
 
@@ -15,10 +15,12 @@ SAVE_SP         := $00C5
 SAVE_PC         := $00C8
 ADDR_PTR        := $00CE
 CMD_BUF         := $00D0
+KB_LEDS         := $00E2
 MUL_SQL         := $00EA
 MUL_SQH         := $00EC
 MUL_NEGL        := $00EE
 MUL_NEGH        := $00F0
+MENU_PAGE       := $00F3
 PORTB_BASE      := $00F4
 STR_PTR         := $00F6
 DATA_CTRL       := $00F8
@@ -29,13 +31,22 @@ SQ_LO           := $0200
 SQ_HI           := $0400
 NEGSQ_LO        := $0600
 NEGSQ_HI        := $0800
+CTX_A           := $7E00
+CTX_X           := $7E02
+CTX_Y           := $7E04
+CTX_SP          := $7E0A
+CTX_SR          := $7E0C
+CPU_TYPE        := $7E10
 IRQ_VEC         := $7E70
 NMI_VEC         := $7E72
-L7EFE           := $7EFE
+SHADOW_VECS     := $7EFA
 VIA_PORTB       := $7F00
 VIA_PORTA       := $7F01
 VIA_DDRB        := $7F02
 VIA_DDRA        := $7F03
+VIA_T2CL        := $7F08
+VIA_SR          := $7F0A
+VIA_ACR         := $7F0B
 ; ----------------------------------------------------------------------------
 Header: .byte   "WDC"                           ; 8000 57 44 43
         .byte   $FF                             ; 8003 FF
@@ -80,39 +91,40 @@ NmiEntry:
         nop                                     ; 810F EA
 L8110:  jsr     L852C                           ; 8110 20 2C 85
         bra     L8110                           ; 8113 80 FB
-L8115:  jsr     L811B                           ; 8115 20 1B 81
-        jmp     L81AB                           ; 8118 4C AB 81
+WdcMon: jsr     SaveCtxInit                     ; 8115 20 1B 81
+        jmp     WdcMain                         ; 8118 4C AB 81
 
 ; ----------------------------------------------------------------------------
-L811B:  php                                     ; 811B 08
+SaveCtxInit:
+        php                                     ; 811B 08
         pha                                     ; 811C 48
         lda     #$01                            ; 811D A9 01
         bra     L8125                           ; 811F 80 04
-        php                                     ; 8121 08
+SaveCtx:php                                     ; 8121 08
         pha                                     ; 8122 48
         lda     #$00                            ; 8123 A9 00
 L8125:  sei                                     ; 8125 78
         cld                                     ; 8126 D8
         stz     $7E1B                           ; 8127 9C 1B 7E
         stz     $7E1A                           ; 812A 9C 1A 7E
-        stx     $7E02                           ; 812D 8E 02 7E
-        sty     $7E04                           ; 8130 8C 04 7E
+        stx     CTX_X                           ; 812D 8E 02 7E
+        sty     CTX_Y                           ; 8130 8C 04 7E
         plx                                     ; 8133 FA
-        stx     $7E00                           ; 8134 8E 00 7E
+        stx     CTX_A                           ; 8134 8E 00 7E
         ply                                     ; 8137 7A
-        sty     $7E0C                           ; 8138 8C 0C 7E
+        sty     CTX_SR                          ; 8138 8C 0C 7E
         pha                                     ; 813B 48
         tsx                                     ; 813C BA
         inx                                     ; 813D E8
         inx                                     ; 813E E8
         inx                                     ; 813F E8
-        stx     $7E0A                           ; 8140 8E 0A 7E
+        stx     CTX_SP                          ; 8140 8E 0A 7E
         lda     #$01                            ; 8143 A9 01
-        sta     $7E0B                           ; 8145 8D 0B 7E
+        sta     CTX_SP+1                        ; 8145 8D 0B 7E
         lda     #$00                            ; 8148 A9 00
-        sta     $7E01                           ; 814A 8D 01 7E
-        sta     $7E03                           ; 814D 8D 03 7E
-        sta     $7E05                           ; 8150 8D 05 7E
+        sta     CTX_A+1                         ; 814A 8D 01 7E
+        sta     CTX_X+1                         ; 814D 8D 03 7E
+        sta     CTX_Y+1                         ; 8150 8D 05 7E
         sta     $7E08                           ; 8153 8D 08 7E
         sta     $7E09                           ; 8156 8D 09 7E
         sta     $7E0E                           ; 8159 8D 0E 7E
@@ -127,7 +139,7 @@ L8125:  sei                                     ; 8125 78
         bcc     L816D                           ; 816A 90 01
         inx                                     ; 816C E8
 L816D:  .byte   $FB                             ; 816D FB
-        stx     $7E10                           ; 816E 8E 10 7E
+        stx     CPU_TYPE                        ; 816E 8E 10 7E
         pla                                     ; 8171 68
         beq     L818A                           ; 8172 F0 16
         lda     #$10                            ; 8174 A9 10
@@ -158,7 +170,7 @@ L818A:  lda     #$01                            ; 818A A9 01
         rts                                     ; 81AA 60
 
 ; ----------------------------------------------------------------------------
-L81AB:  ldx     #$04                            ; 81AB A2 04
+WdcMain:ldx     #$04                            ; 81AB A2 04
 L81AD:  lda     $00,x                           ; 81AD B5 00
         sta     $7E15,x                         ; 81AF 9D 15 7E
         dex                                     ; 81B2 CA
@@ -275,7 +287,7 @@ L8273:  lda     $01                             ; 8273 A5 01
         ldy     #$00                            ; 8286 A0 00
         beq     L8296                           ; 8288 F0 0C
 L828A:  jsr     L84C3                           ; 828A 20 C3 84
-        ldx     $7E10                           ; 828D AE 10 7E
+        ldx     CPU_TYPE                        ; 828D AE 10 7E
         bne     L8296                           ; 8290 D0 04
         sta     ($00),y                         ; 8292 91 00
         beq     L8296                           ; 8294 F0 00
@@ -320,7 +332,7 @@ L82D6:  lda     $01                             ; 82D6 A5 01
         lda     $7E15,y                         ; 82E3 B9 15 7E
         ldy     #$00                            ; 82E6 A0 00
         beq     L82F3                           ; 82E8 F0 09
-L82EA:  lda     $7E10                           ; 82EA AD 10 7E
+L82EA:  lda     CPU_TYPE                        ; 82EA AD 10 7E
         bne     L82F3                           ; 82ED D0 04
         lda     ($00),y                         ; 82EF B1 00
         bra     L82F3                           ; 82F1 80 00
@@ -343,7 +355,7 @@ L8308:  rts                                     ; 8308 60
         jsr     L84E5                           ; 8310 20 E5 84
         lda     #$00                            ; 8313 A9 00
         jsr     L84E5                           ; 8315 20 E5 84
-        lda     $7E10                           ; 8318 AD 10 7E
+        lda     CPU_TYPE                        ; 8318 AD 10 7E
         jsr     L84E5                           ; 831B 20 E5 84
         lda     #$50                            ; 831E A9 50
         jsr     L84E5                           ; 8320 20 E5 84
@@ -405,19 +417,19 @@ L83A0:  lda     $7E15,x                         ; 83A0 BD 15 7E
         bpl     L83A0                           ; 83A6 10 F8
         lda     $7E0D                           ; 83A8 AD 0D 7E
         beq     L83CC                           ; 83AB F0 1F
-L83AD:  ldx     $7E0A                           ; 83AD AE 0A 7E
+L83AD:  ldx     CTX_SP                          ; 83AD AE 0A 7E
         txs                                     ; 83B0 9A
-        ldx     $7E02                           ; 83B1 AE 02 7E
-        ldy     $7E04                           ; 83B4 AC 04 7E
+        ldx     CTX_X                           ; 83B1 AE 02 7E
+        ldy     CTX_Y                           ; 83B4 AC 04 7E
         lda     $7E07                           ; 83B7 AD 07 7E
         pha                                     ; 83BA 48
         lda     $7E06                           ; 83BB AD 06 7E
         pha                                     ; 83BE 48
-        lda     $7E0C                           ; 83BF AD 0C 7E
+        lda     CTX_SR                          ; 83BF AD 0C 7E
         pha                                     ; 83C2 48
         lda     #$00                            ; 83C3 A9 00
         sta     $7E11                           ; 83C5 8D 11 7E
-        lda     $7E00                           ; 83C8 AD 00 7E
+        lda     CTX_A                           ; 83C8 AD 00 7E
         rti                                     ; 83CB 40
 
 ; ----------------------------------------------------------------------------
@@ -475,7 +487,7 @@ L8404:  clc                                     ; 8404 18
         bne     L841B                           ; 8412 D0 07
         stz     $7E11                           ; 8414 9C 11 7E
         pla                                     ; 8417 68
-        jmp     (L7EFE)                         ; 8418 6C FE 7E
+        jmp     (SHADOW_VECS+4)                 ; 8418 6C FE 7E
 
 ; ----------------------------------------------------------------------------
 L841B:  lda     #$02                            ; 841B A9 02
@@ -494,11 +506,11 @@ L842D:  pla                                     ; 842D 68
 ; ----------------------------------------------------------------------------
 L842F:  sta     $7E13                           ; 842F 8D 13 7E
         pla                                     ; 8432 68
-        sta     $7E00                           ; 8433 8D 00 7E
-        stx     $7E02                           ; 8436 8E 02 7E
-        sty     $7E04                           ; 8439 8C 04 7E
+        sta     CTX_A                           ; 8433 8D 00 7E
+        stx     CTX_X                           ; 8436 8E 02 7E
+        sty     CTX_Y                           ; 8439 8C 04 7E
         pla                                     ; 843C 68
-        sta     $7E0C                           ; 843D 8D 0C 7E
+        sta     CTX_SR                          ; 843D 8D 0C 7E
         pla                                     ; 8440 68
         sta     $7E06                           ; 8441 8D 06 7E
         pla                                     ; 8444 68
@@ -507,20 +519,20 @@ L842F:  sta     $7E13                           ; 842F 8D 13 7E
         stz     $7E0F                           ; 844B 9C 0F 7E
         stz     $7E08                           ; 844E 9C 08 7E
         stz     $7E09                           ; 8451 9C 09 7E
-        stz     $7E01                           ; 8454 9C 01 7E
-        stz     $7E03                           ; 8457 9C 03 7E
-        stz     $7E05                           ; 845A 9C 05 7E
+        stz     CTX_A+1                         ; 8454 9C 01 7E
+        stz     CTX_X+1                         ; 8457 9C 03 7E
+        stz     CTX_Y+1                         ; 845A 9C 05 7E
         tsx                                     ; 845D BA
-        stx     $7E0A                           ; 845E 8E 0A 7E
+        stx     CTX_SP                          ; 845E 8E 0A 7E
         lda     #$01                            ; 8461 A9 01
-        sta     $7E0B                           ; 8463 8D 0B 7E
+        sta     CTX_SP+1                        ; 8463 8D 0B 7E
         sta     $7E0D                           ; 8466 8D 0D 7E
         jmp     L846C                           ; 8469 4C 6C 84
 
 ; ----------------------------------------------------------------------------
 L846C:  lda     $7E13                           ; 846C AD 13 7E
         jsr     L84E5                           ; 846F 20 E5 84
-        jmp     L81AB                           ; 8472 4C AB 81
+        jmp     WdcMain                         ; 8472 4C AB 81
 
 ; ----------------------------------------------------------------------------
 L8475:  lda     #$00                            ; 8475 A9 00
@@ -644,7 +656,7 @@ L852C:  rts                                     ; 852C 60
         .res    18515, $00
 LCD83:  .res    4733, $00
 Reset:  stz     PORTB_BASE                      ; E000 64 F4
-        stz     $F3                             ; E002 64 F3
+        stz     MENU_PAGE                       ; E002 64 F3
         stz     FONT_PTR                        ; E004 64 FB
         lda     #$F6                            ; E006 A9 F6
         sta     FONT_PTR+1                      ; E008 85 FC
@@ -653,13 +665,13 @@ Reset:  stz     PORTB_BASE                      ; E000 64 F4
         jsr     LE25B                           ; E010 20 5B E2
         jsr     MulTableInit                    ; E013 20 1C E4
         jsr     Cls_impl                        ; E016 20 DF E2
-        jsr     LF1A8                           ; E019 20 A8 F1
+        jsr     KbInit                          ; E019 20 A8 F1
         lda     PORTB_BASE                      ; E01C A5 F4
         eor     #$40                            ; E01E 49 40
         sta     PORTB_BASE                      ; E020 85 F4
-        jsr     LE139                           ; E022 20 39 E1
-        jsr     LE161                           ; E025 20 61 E1
-        jsr     LE195                           ; E028 20 95 E1
+        jsr     BootChime                       ; E022 20 39 E1
+        jsr     ShowSplash                      ; E025 20 61 E1
+        jsr     ShowVersion                     ; E028 20 95 E1
         jsr     DelayWrap                       ; E02B 20 13 E3
         jsr     DelayWrap                       ; E02E 20 13 E3
         jsr     DelayWrap                       ; E031 20 13 E3
@@ -667,10 +679,11 @@ Reset:  stz     PORTB_BASE                      ; E000 64 F4
         jsr     DelayWrap                       ; E037 20 13 E3
         jsr     DelayWrap                       ; E03A 20 13 E3
         jsr     Cls_impl                        ; E03D 20 DF E2
-        jsr     LE1AD                           ; E040 20 AD E1
-LE043:  jsr     GetKb_impl                      ; E043 20 63 EF
+        jsr     ShowMenu1                       ; E040 20 AD E1
+MenuLoop:
+        jsr     GetKb_impl                      ; E043 20 63 EF
         cmp     #$81                            ; E046 C9 81
-        beq     LE069                           ; E048 F0 1F
+        beq     KeyAbout                        ; E048 F0 1F
         cmp     #$82                            ; E04A C9 82
         beq     LE07B                           ; E04C F0 2D
         cmp     #$83                            ; E04E C9 83
@@ -678,30 +691,31 @@ LE043:  jsr     GetKb_impl                      ; E043 20 63 EF
         cmp     #$84                            ; E052 C9 84
         beq     LE087                           ; E054 F0 31
         cmp     #$85                            ; E056 C9 85
-        beq     LE098                           ; E058 F0 3E
+        beq     KeyBacklight                    ; E058 F0 3E
         cmp     #$86                            ; E05A C9 86
-        beq     LE0A7                           ; E05C F0 49
+        beq     KeySoundTest                    ; E05C F0 49
         cmp     #$87                            ; E05E C9 87
         beq     LE0D7                           ; E060 F0 75
         cmp     #$09                            ; E062 C9 09
-        beq     LE0E3                           ; E064 F0 7D
-        jmp     LE043                           ; E066 4C 43 E0
+        beq     KeyMenuPage                     ; E064 F0 7D
+        jmp     MenuLoop                        ; E066 4C 43 E0
 
 ; ----------------------------------------------------------------------------
-LE069:  jsr     LE161                           ; E069 20 61 E1
-        jsr     LE195                           ; E06C 20 95 E1
+KeyAbout:
+        jsr     ShowSplash                      ; E069 20 61 E1
+        jsr     ShowVersion                     ; E06C 20 95 E1
         jsr     GetKb_impl                      ; E06F 20 63 EF
         jsr     Cls_impl                        ; E072 20 DF E2
-        jsr     LE1AD                           ; E075 20 AD E1
-        jmp     LE043                           ; E078 4C 43 E0
+        jsr     ShowMenu1                       ; E075 20 AD E1
+        jmp     MenuLoop                        ; E078 4C 43 E0
 
 ; ----------------------------------------------------------------------------
-LE07B:  jsr     LE356                           ; E07B 20 56 E3
-        jmp     LE043                           ; E07E 4C 43 E0
+LE07B:  jsr     MemTest                         ; E07B 20 56 E3
+        jmp     MenuLoop                        ; E07E 4C 43 E0
 
 ; ----------------------------------------------------------------------------
-LE081:  jsr     LE326                           ; E081 20 26 E3
-        jmp     LE043                           ; E084 4C 43 E0
+LE081:  jsr     AscTest                         ; E081 20 26 E3
+        jmp     MenuLoop                        ; E084 4C 43 E0
 
 ; ----------------------------------------------------------------------------
 LE087:  jsr     Cls_impl                        ; E087 20 DF E2
@@ -710,59 +724,62 @@ LE087:  jsr     Cls_impl                        ; E087 20 DF E2
         lda     #$FE                            ; E08E A9 FE
         sta     STR_PTR+1                       ; E090 85 F7
         jsr     StrOut_impl                     ; E092 20 C8 E1
-        jmp     L8115                           ; E095 4C 15 81
+        jmp     WdcMon                          ; E095 4C 15 81
 
 ; ----------------------------------------------------------------------------
-LE098:  lda     PORTB_BASE                      ; E098 A5 F4
+KeyBacklight:
+        lda     PORTB_BASE                      ; E098 A5 F4
         eor     #$40                            ; E09A 49 40
         sta     PORTB_BASE                      ; E09C 85 F4
         jsr     Cls_impl                        ; E09E 20 DF E2
-        jsr     LE1AD                           ; E0A1 20 AD E1
-        jmp     LE043                           ; E0A4 4C 43 E0
+        jsr     ShowMenu1                       ; E0A1 20 AD E1
+        jmp     MenuLoop                        ; E0A4 4C 43 E0
 
 ; ----------------------------------------------------------------------------
-LE0A7:  jsr     Cls_impl                        ; E0A7 20 DF E2
+KeySoundTest:
+        jsr     Cls_impl                        ; E0A7 20 DF E2
         lda     #$10                            ; E0AA A9 10
-        sta     $7F0B                           ; E0AC 8D 0B 7F
+        sta     VIA_ACR                         ; E0AC 8D 0B 7F
         lda     #$33                            ; E0AF A9 33
-        sta     $7F0A                           ; E0B1 8D 0A 7F
+        sta     VIA_SR                          ; E0B1 8D 0A 7F
         lda     #$7D                            ; E0B4 A9 7D
-        sta     $7F08                           ; E0B6 8D 08 7F
+        sta     VIA_T2CL                        ; E0B6 8D 08 7F
         jsr     DelayWrap                       ; E0B9 20 13 E3
         lda     #$76                            ; E0BC A9 76
-        sta     $7F08                           ; E0BE 8D 08 7F
+        sta     VIA_T2CL                        ; E0BE 8D 08 7F
         jsr     DelayWrap                       ; E0C1 20 13 E3
         lda     #$6E                            ; E0C4 A9 6E
-        sta     $7F08                           ; E0C6 8D 08 7F
+        sta     VIA_T2CL                        ; E0C6 8D 08 7F
         jsr     DelayWrap                       ; E0C9 20 13 E3
         lda     #$00                            ; E0CC A9 00
-        sta     $7F08                           ; E0CE 8D 08 7F
-        jsr     LE1AD                           ; E0D1 20 AD E1
-        jmp     LE043                           ; E0D4 4C 43 E0
+        sta     VIA_T2CL                        ; E0CE 8D 08 7F
+        jsr     ShowMenu1                       ; E0D1 20 AD E1
+        jmp     MenuLoop                        ; E0D4 4C 43 E0
 
 ; ----------------------------------------------------------------------------
 LE0D7:  jsr     Monitor_impl                    ; E0D7 20 6D E4
         jsr     Cls_impl                        ; E0DA 20 DF E2
-        jsr     LE1AD                           ; E0DD 20 AD E1
-        jsr     LE043                           ; E0E0 20 43 E0
-LE0E3:  jsr     Cls_impl                        ; E0E3 20 DF E2
-        lda     $F3                             ; E0E6 A5 F3
+        jsr     ShowMenu1                       ; E0DD 20 AD E1
+        jsr     MenuLoop                        ; E0E0 20 43 E0
+KeyMenuPage:
+        jsr     Cls_impl                        ; E0E3 20 DF E2
+        lda     MENU_PAGE                       ; E0E6 A5 F3
         eor     #$04                            ; E0E8 49 04
-        sta     $F3                             ; E0EA 85 F3
+        sta     MENU_PAGE                       ; E0EA 85 F3
         lda     #$04                            ; E0EC A9 04
-        bit     $F3                             ; E0EE 24 F3
+        bit     MENU_PAGE                       ; E0EE 24 F3
         bne     LE0F8                           ; E0F0 D0 06
-        jsr     LE1AD                           ; E0F2 20 AD E1
-        jmp     LE043                           ; E0F5 4C 43 E0
+        jsr     ShowMenu1                       ; E0F2 20 AD E1
+        jmp     MenuLoop                        ; E0F5 4C 43 E0
 
 ; ----------------------------------------------------------------------------
-LE0F8:  jsr     LE1B9                           ; E0F8 20 B9 E1
-        jmp     LE043                           ; E0FB 4C 43 E0
+LE0F8:  jsr     ShowMenu2                       ; E0F8 20 B9 E1
+        jmp     MenuLoop                        ; E0FB 4C 43 E0
 
 ; ----------------------------------------------------------------------------
         jsr     Cls_impl                        ; E0FE 20 DF E2
-        jsr     LE1AD                           ; E101 20 AD E1
-        jmp     LE043                           ; E104 4C 43 E0
+        jsr     ShowMenu1                       ; E101 20 AD E1
+        jmp     MenuLoop                        ; E104 4C 43 E0
 
 ; ----------------------------------------------------------------------------
 ViaInit:lda     #$FF                            ; E107 A9 FF
@@ -781,7 +798,8 @@ LE11E:  jsr     SelHalfA                        ; E11E 20 64 E2
         sta     VIA_PORTA                       ; E123 8D 01 7F
         jsr     LcdCmd                          ; E126 20 8C E2
         stz     LCD_PAGE                        ; E129 64 FA
-LE12B:  jsr     SelHalfA                        ; E12B 20 64 E2
+LcdSetPos:
+        jsr     SelHalfA                        ; E12B 20 64 E2
         lda     #$40                            ; E12E A9 40
         sta     VIA_PORTA                       ; E130 8D 01 7F
         jsr     LcdCmd                          ; E133 20 8C E2
@@ -789,41 +807,43 @@ LE12B:  jsr     SelHalfA                        ; E12B 20 64 E2
         rts                                     ; E138 60
 
 ; ----------------------------------------------------------------------------
-LE139:  lda     #$10                            ; E139 A9 10
-        sta     $7F0B                           ; E13B 8D 0B 7F
+BootChime:
+        lda     #$10                            ; E139 A9 10
+        sta     VIA_ACR                         ; E13B 8D 0B 7F
         lda     #$33                            ; E13E A9 33
-        sta     $7F0A                           ; E140 8D 0A 7F
+        sta     VIA_SR                          ; E140 8D 0A 7F
         lda     #$7D                            ; E143 A9 7D
-        sta     $7F08                           ; E145 8D 08 7F
+        sta     VIA_T2CL                        ; E145 8D 08 7F
         jsr     DelayWrap                       ; E148 20 13 E3
         lda     #$76                            ; E14B A9 76
-        sta     $7F08                           ; E14D 8D 08 7F
+        sta     VIA_T2CL                        ; E14D 8D 08 7F
         jsr     DelayWrap                       ; E150 20 13 E3
         lda     #$6E                            ; E153 A9 6E
-        sta     $7F08                           ; E155 8D 08 7F
+        sta     VIA_T2CL                        ; E155 8D 08 7F
         jsr     DelayWrap                       ; E158 20 13 E3
         lda     #$00                            ; E15B A9 00
-        sta     $7F08                           ; E15D 8D 08 7F
+        sta     VIA_T2CL                        ; E15D 8D 08 7F
         rts                                     ; E160 60
 
 ; ----------------------------------------------------------------------------
-LE161:  jsr     Cls_impl                        ; E161 20 DF E2
+ShowSplash:
+        jsr     Cls_impl                        ; E161 20 DF E2
         ldy     #$00                            ; E164 A0 00
-        jsr     LE12B                           ; E166 20 2B E1
+        jsr     LcdSetPos                       ; E166 20 2B E1
 LE169:  lda     Bitmap,y                        ; E169 B9 00 F3
         sta     BOUT_BYTE                       ; E16C 85 FD
         jsr     BOut_impl                       ; E16E 20 28 E2
         iny                                     ; E171 C8
         bne     LE169                           ; E172 D0 F5
         ldy     #$00                            ; E174 A0 00
-        jsr     LE12B                           ; E176 20 2B E1
+        jsr     LcdSetPos                       ; E176 20 2B E1
 LE179:  lda     LF400,y                         ; E179 B9 00 F4
         sta     BOUT_BYTE                       ; E17C 85 FD
         jsr     BOut_impl                       ; E17E 20 28 E2
         iny                                     ; E181 C8
         bne     LE179                           ; E182 D0 F5
         ldy     #$00                            ; E184 A0 00
-        jsr     LE12B                           ; E186 20 2B E1
+        jsr     LcdSetPos                       ; E186 20 2B E1
 LE189:  lda     LF500,y                         ; E189 B9 00 F5
         sta     BOUT_BYTE                       ; E18C 85 FD
         jsr     BOut_impl                       ; E18E 20 28 E2
@@ -832,7 +852,8 @@ LE189:  lda     LF500,y                         ; E189 B9 00 F5
         rts                                     ; E194 60
 
 ; ----------------------------------------------------------------------------
-LE195:  lda     #$BD                            ; E195 A9 BD
+ShowVersion:
+        lda     #$BD                            ; E195 A9 BD
         sta     VIA_PORTA                       ; E197 8D 01 7F
         jsr     LcdCmd                          ; E19A 20 8C E2
         lda     #$05                            ; E19D A9 05
@@ -845,7 +866,8 @@ LE195:  lda     #$BD                            ; E195 A9 BD
         rts                                     ; E1AC 60
 
 ; ----------------------------------------------------------------------------
-LE1AD:  lda     #$60                            ; E1AD A9 60
+ShowMenu1:
+        lda     #$60                            ; E1AD A9 60
         sta     STR_PTR                         ; E1AF 85 F6
         lda     #$FE                            ; E1B1 A9 FE
         sta     STR_PTR+1                       ; E1B3 85 F7
@@ -853,7 +875,8 @@ LE1AD:  lda     #$60                            ; E1AD A9 60
         rts                                     ; E1B8 60
 
 ; ----------------------------------------------------------------------------
-LE1B9:  lda     #$F0                            ; E1B9 A9 F0
+ShowMenu2:
+        lda     #$F0                            ; E1B9 A9 F0
         sta     STR_PTR                         ; E1BB 85 F6
         lda     #$FE                            ; E1BD A9 FE
         sta     STR_PTR+1                       ; E1BF 85 F7
@@ -861,7 +884,7 @@ LE1B9:  lda     #$F0                            ; E1B9 A9 F0
         rts                                     ; E1C4 60
 
 ; ----------------------------------------------------------------------------
-        jsr     LE3E1                           ; E1C5 20 E1 E3
+        jsr     SaveRegs                        ; E1C5 20 E1 E3
 StrOut_impl:
         ldy     #$00                            ; E1C8 A0 00
 LE1CA:  lda     (STR_PTR),y                     ; E1CA B1 F6
@@ -871,7 +894,7 @@ LE1CA:  lda     (STR_PTR),y                     ; E1CA B1 F6
         iny                                     ; E1D3 C8
         cpy     #$00                            ; E1D4 C0 00
         bne     LE1CA                           ; E1D6 D0 F2
-        jsr     LE3ED                           ; E1D8 20 ED E3
+        jsr     RestoreRegs                     ; E1D8 20 ED E3
 LE1DB:  rts                                     ; E1DB 60
 
 ; ----------------------------------------------------------------------------
@@ -880,7 +903,7 @@ COut_impl:
         phy                                     ; E1DD 5A
         pha                                     ; E1DE 48
         lda     #$02                            ; E1DF A9 02
-        bit     $F3                             ; E1E1 24 F3
+        bit     MENU_PAGE                       ; E1E1 24 F3
         bne     LE1F5                           ; E1E3 D0 10
         pla                                     ; E1E5 68
         cmp     #$0D                            ; E1E6 C9 0D
@@ -917,7 +940,7 @@ LE213:  jsr     CrLf_impl                       ; E213 20 9F E2
         rts                                     ; E218 60
 
 ; ----------------------------------------------------------------------------
-LE219:  lda     $F3                             ; E219 A5 F3
+LE219:  lda     MENU_PAGE                       ; E219 A5 F3
         eor     #$01                            ; E21B 49 01
         .byte   $85                             ; E21D 85
 HomeP_impl:
@@ -935,7 +958,7 @@ LE222:  jsr     LE2B9                           ; E222 20 B9 E2
 ; ----------------------------------------------------------------------------
 BOut_impl:
         lda     #$01                            ; E228 A9 01
-        bit     $F3                             ; E22A 24 F3
+        bit     MENU_PAGE                       ; E22A 24 F3
         bne     LE24B                           ; E22C D0 1D
         lda     BOUT_BYTE                       ; E22E A5 FD
 LE230:  sta     VIA_PORTA                       ; E230 8D 01 7F
@@ -1019,7 +1042,7 @@ CrLf_impl:
         sta     VIA_PORTA                       ; E2A3 8D 01 7F
         jsr     LcdCmd                          ; E2A6 20 8C E2
         inc     LCD_PAGE                        ; E2A9 E6 FA
-        jsr     LE12B                           ; E2AB 20 2B E1
+        jsr     LcdSetPos                       ; E2AB 20 2B E1
         lda     LCD_PAGE                        ; E2AE A5 FA
         cmp     #$08                            ; E2B0 C9 08
         beq     LE2B5                           ; E2B2 F0 01
@@ -1052,9 +1075,9 @@ LE2B9:  sec                                     ; E2B9 38
 
 ; ----------------------------------------------------------------------------
 Cls_impl:
-        jsr     LE3E1                           ; E2DF 20 E1 E3
+        jsr     SaveRegs                        ; E2DF 20 E1 E3
         lda     #$01                            ; E2E2 A9 01
-        bit     $F3                             ; E2E4 24 F3
+        bit     MENU_PAGE                       ; E2E4 24 F3
         bne     LE303                           ; E2E6 D0 1B
 LE2E8:  jsr     LE11E                           ; E2E8 20 1E E1
         lda     #$00                            ; E2EB A9 00
@@ -1067,24 +1090,24 @@ LE2F3:  jsr     BOut_impl                       ; E2F3 20 28 E2
         dey                                     ; E2F9 88
         bne     LE2F1                           ; E2FA D0 F5
         jsr     LE11E                           ; E2FC 20 1E E1
-        jsr     LE3ED                           ; E2FF 20 ED E3
+        jsr     RestoreRegs                     ; E2FF 20 ED E3
         rts                                     ; E302 60
 
 ; ----------------------------------------------------------------------------
-LE303:  lda     $F3                             ; E303 A5 F3
+LE303:  lda     MENU_PAGE                       ; E303 A5 F3
         eor     #$01                            ; E305 49 01
-        sta     $F3                             ; E307 85 F3
+        sta     MENU_PAGE                       ; E307 85 F3
         jmp     LE2E8                           ; E309 4C E8 E2
 
 ; ----------------------------------------------------------------------------
-LE30C:  lda     $F3                             ; E30C A5 F3
+LE30C:  lda     MENU_PAGE                       ; E30C A5 F3
         eor     #$02                            ; E30E 49 02
-        sta     $F3                             ; E310 85 F3
+        sta     MENU_PAGE                       ; E310 85 F3
         rts                                     ; E312 60
 
 ; ----------------------------------------------------------------------------
 DelayWrap:
-        jsr     LE3E1                           ; E313 20 E1 E3
+        jsr     SaveRegs                        ; E313 20 E1 E3
         ldx     #$FF                            ; E316 A2 FF
 LE318:  ldy     #$FF                            ; E318 A0 FF
 LE31A:  nop                                     ; E31A EA
@@ -1093,11 +1116,11 @@ LE31A:  nop                                     ; E31A EA
         nop                                     ; E31E EA
         dex                                     ; E31F CA
         bne     LE318                           ; E320 D0 F6
-        jsr     LE3ED                           ; E322 20 ED E3
+        jsr     RestoreRegs                     ; E322 20 ED E3
         rts                                     ; E325 60
 
 ; ----------------------------------------------------------------------------
-LE326:  jsr     Cls_impl                        ; E326 20 DF E2
+AscTest:jsr     Cls_impl                        ; E326 20 DF E2
         jsr     LE30C                           ; E329 20 0C E3
         lda     #$00                            ; E32C A9 00
 LE32E:  pha                                     ; E32E 48
@@ -1122,11 +1145,11 @@ LE33F:  pha                                     ; E33F 48
 LE34B:  pla                                     ; E34B 68
         jsr     LE30C                           ; E34C 20 0C E3
         jsr     Cls_impl                        ; E34F 20 DF E2
-        jsr     LE1AD                           ; E352 20 AD E1
+        jsr     ShowMenu1                       ; E352 20 AD E1
         rts                                     ; E355 60
 
 ; ----------------------------------------------------------------------------
-LE356:  jsr     Cls_impl                        ; E356 20 DF E2
+MemTest:jsr     Cls_impl                        ; E356 20 DF E2
         stz     $F5                             ; E359 64 F5
         ldx     #$0A                            ; E35B A2 0A
         ldy     #$00                            ; E35D A0 00
@@ -1183,7 +1206,7 @@ LE3AB:  lda     #$B0                            ; E3AB A9 B0
         jsr     DelayWrap                       ; E3C5 20 13 E3
         jsr     DelayWrap                       ; E3C8 20 13 E3
         jsr     Cls_impl                        ; E3CB 20 DF E2
-        jsr     LE1AD                           ; E3CE 20 AD E1
+        jsr     ShowMenu1                       ; E3CE 20 AD E1
         rts                                     ; E3D1 60
 
 ; ----------------------------------------------------------------------------
@@ -1196,7 +1219,8 @@ LE3D2:  lda     #$A0                            ; E3D2 A9 A0
         rts                                     ; E3E0 60
 
 ; ----------------------------------------------------------------------------
-LE3E1:  sta     SAVE_A                          ; E3E1 85 C1
+SaveRegs:
+        sta     SAVE_A                          ; E3E1 85 C1
         stx     SAVE_X                          ; E3E3 86 C2
         sty     SAVE_Y                          ; E3E5 84 C3
         php                                     ; E3E7 08
@@ -1206,7 +1230,8 @@ LE3E1:  sta     SAVE_A                          ; E3E1 85 C1
         rts                                     ; E3EC 60
 
 ; ----------------------------------------------------------------------------
-LE3ED:  lda     SAVE_SR                         ; E3ED A5 C4
+RestoreRegs:
+        lda     SAVE_SR                         ; E3ED A5 C4
         pha                                     ; E3EF 48
         lda     SAVE_A                          ; E3F0 A5 C1
         ldx     SAVE_X                          ; E3F2 A6 C2
@@ -1543,7 +1568,7 @@ StoreByte:
 
 ; ----------------------------------------------------------------------------
 ShowRegs:
-        jsr     LE3E1                           ; E608 20 E1 E3
+        jsr     SaveRegs                        ; E608 20 E1 E3
         lda     #$14                            ; E60B A9 14
         sta     STR_PTR                         ; E60D 85 F6
         lda     #$FE                            ; E60F A9 FE
@@ -1592,7 +1617,7 @@ ShowRegs:
         jsr     PrintHex                        ; E678 20 84 E6
         lda     #$0D                            ; E67B A9 0D
         jsr     COut_impl                       ; E67D 20 DC E1
-        jsr     LE3ED                           ; E680 20 ED E3
+        jsr     RestoreRegs                     ; E680 20 ED E3
         rts                                     ; E683 60
 
 ; ----------------------------------------------------------------------------
@@ -1751,11 +1776,11 @@ warmboot:
         .byte   $FF                             ; EF5D FF
 LEF5E:  .byte   $FF                             ; EF5E FF
         .byte   $FF                             ; EF5F FF
-LEF60:  jsr     LF1A8                           ; EF60 20 A8 F1
+LEF60:  jsr     KbInit                          ; EF60 20 A8 F1
 GetKb_impl:
         jsr     LF046                           ; EF63 20 46 F0
         bne     GetKb_impl                      ; EF66 D0 FB
-LEF68:  jsr     LF147                           ; EF68 20 47 F1
+LEF68:  jsr     KbRecv                          ; EF68 20 47 F1
         jsr     LF05F                           ; EF6B 20 5F F0
         beq     LEF68                           ; EF6E F0 F8
         tax                                     ; EF70 AA
@@ -1765,20 +1790,20 @@ LEF68:  jsr     LF147                           ; EF68 20 47 F1
         bmi     LEF89                           ; EF77 30 10
         cmp     #$7E                            ; EF79 C9 7E
         bpl     LEF89                           ; EF7B 10 0C
-        lda     $E2                             ; EF7D A5 E2
+        lda     KB_LEDS                         ; EF7D A5 E2
         bit     #$02                            ; EF7F 89 02
         beq     LEF8F                           ; EF81 F0 0C
         txa                                     ; EF83 8A
         and     #$7F                            ; EF84 29 7F
         tax                                     ; EF86 AA
         bra     LEF93                           ; EF87 80 0A
-LEF89:  lda     $E2                             ; EF89 A5 E2
+LEF89:  lda     KB_LEDS                         ; EF89 A5 E2
         bit     #$10                            ; EF8B 89 10
         beq     LEF93                           ; EF8D F0 04
 LEF8F:  txa                                     ; EF8F 8A
         ora     #$80                            ; EF90 09 80
         tax                                     ; EF92 AA
-LEF93:  lda     $E2                             ; EF93 A5 E2
+LEF93:  lda     KB_LEDS                         ; EF93 A5 E2
         bit     #$08                            ; EF95 89 08
         beq     LEFA7                           ; EF97 F0 0E
         lda     KeyNormal,x                     ; EF99 BD EF F1
@@ -1791,7 +1816,7 @@ LEF93:  lda     $E2                             ; EF93 A5 E2
 LEFA7:  lda     KeyNormal,x                     ; EFA7 BD EF F1
         beq     LEF68                           ; EFAA F0 BC
         tax                                     ; EFAC AA
-        lda     $E2                             ; EFAD A5 E2
+        lda     KB_LEDS                         ; EFAD A5 E2
         bit     #$04                            ; EFAF 89 04
         beq     LEFC0                           ; EFB1 F0 0D
         txa                                     ; EFB3 8A
@@ -1816,26 +1841,26 @@ LEFC8:  lda     #$02                            ; EFC8 A9 02
 LEFCB:  lda     #$10                            ; EFCB A9 10
         .byte   $2C                             ; EFCD 2C
 LEFCE:  lda     #$08                            ; EFCE A9 08
-        ora     $E2                             ; EFD0 05 E2
-        sta     $E2                             ; EFD2 85 E2
+        ora     KB_LEDS                         ; EFD0 05 E2
+        sta     KB_LEDS                         ; EFD2 85 E2
         bra     LEFF1                           ; EFD4 80 1B
-LEFD6:  lda     $E2                             ; EFD6 A5 E2
+LEFD6:  lda     KB_LEDS                         ; EFD6 A5 E2
         eor     #$02                            ; EFD8 49 02
-        sta     $E2                             ; EFDA 85 E2
+        sta     KB_LEDS                         ; EFDA 85 E2
         jsr     LF1BF                           ; EFDC 20 BF F1
         bra     LEFF1                           ; EFDF 80 10
 LEFE1:  lda     $E3                             ; EFE1 A5 E3
-        jsr     LF0BF                           ; EFE3 20 BF F0
+        jsr     KbSend                          ; EFE3 20 BF F0
         bra     LEFF1                           ; EFE6 80 09
-LEFE8:  lda     $E2                             ; EFE8 A5 E2
+LEFE8:  lda     KB_LEDS                         ; EFE8 A5 E2
         eor     #$04                            ; EFEA 49 04
-        sta     $E2                             ; EFEC 85 E2
+        sta     KB_LEDS                         ; EFEC 85 E2
         jsr     LF1BF                           ; EFEE 20 BF F1
 LEFF1:  lda     #$00                            ; EFF1 A9 00
         rts                                     ; EFF3 60
 
 ; ----------------------------------------------------------------------------
-LEFF4:  jsr     LF147                           ; EFF4 20 47 F1
+LEFF4:  jsr     KbRecv                          ; EFF4 20 47 F1
         cmp     #$F0                            ; EFF7 C9 F0
         beq     LF01C                           ; EFF9 F0 21
         cmp     #$14                            ; EFFB C9 14
@@ -1858,11 +1883,11 @@ LF010:  lda     LF018,x                         ; F010 BD 18 F0
 XlatTbl:.byte   $7E,$4A,$12,$7C                 ; F014 7E 4A 12 7C
 LF018:  .byte   $20,$6A,$00,$0F                 ; F018 20 6A 00 0F
 ; ----------------------------------------------------------------------------
-LF01C:  jsr     LF147                           ; F01C 20 47 F1
+LF01C:  jsr     KbRecv                          ; F01C 20 47 F1
         cmp     #$12                            ; F01F C9 12
         bne     LF030                           ; F021 D0 0D
         bra     LEFF1                           ; F023 80 CC
-LF025:  jsr     LF147                           ; F025 20 47 F1
+LF025:  jsr     KbRecv                          ; F025 20 47 F1
         cmp     #$12                            ; F028 C9 12
         beq     LF03E                           ; F02A F0 12
         cmp     #$59                            ; F02C C9 59
@@ -1878,20 +1903,20 @@ LF030:  cmp     #$14                            ; F030 C9 14
 LF03B:  lda     #$F7                            ; F03B A9 F7
         .byte   $2C                             ; F03D 2C
 LF03E:  lda     #$EF                            ; F03E A9 EF
-        and     $E2                             ; F040 25 E2
-        sta     $E2                             ; F042 85 E2
+        and     KB_LEDS                         ; F040 25 E2
+        sta     KB_LEDS                         ; F042 85 E2
         bra     LEFF1                           ; F044 80 AB
-LF046:  lda     $E2                             ; F046 A5 E2
+LF046:  lda     KB_LEDS                         ; F046 A5 E2
         eor     #$01                            ; F048 49 01
-        sta     $E2                             ; F04A 85 E2
+        sta     KB_LEDS                         ; F04A 85 E2
         jsr     LF1BF                           ; F04C 20 BF F1
-        lda     $E2                             ; F04F A5 E2
+        lda     KB_LEDS                         ; F04F A5 E2
         bit     #$01                            ; F051 89 01
         rts                                     ; F053 60
 
 ; ----------------------------------------------------------------------------
 LF054:  ldx     #$07                            ; F054 A2 07
-LF056:  jsr     LF147                           ; F056 20 47 F1
+LF056:  jsr     KbRecv                          ; F056 20 47 F1
         dex                                     ; F059 CA
         bne     LF056                           ; F05A D0 FA
         lda     #$10                            ; F05C A9 10
@@ -1950,7 +1975,7 @@ LF0B9:  jsr     LF195                           ; F0B9 20 95 F1
 
 ; ----------------------------------------------------------------------------
 LF0BD:  lda     #$F4                            ; F0BD A9 F4
-LF0BF:  sta     $E0                             ; F0BF 85 E0
+KbSend: sta     $E0                             ; F0BF 85 E0
         phx                                     ; F0C1 DA
         phy                                     ; F0C2 5A
         sta     $E3                             ; F0C3 85 E3
@@ -2003,14 +2028,14 @@ LF127:  jsr     LF1D3                           ; F127 20 D3 F1
         ply                                     ; F132 7A
         plx                                     ; F133 FA
         jsr     LF1D3                           ; F134 20 D3 F1
-        bne     LF1A8                           ; F137 D0 6F
+        bne     KbInit                          ; F137 D0 6F
 LF139:  lda     VIA_PORTB                       ; F139 AD 00 7F
         and     #$10                            ; F13C 29 10
         beq     LF139                           ; F13E F0 F9
         bra     LF195                           ; F140 80 53
 LF142:  lda     #$FE                            ; F142 A9 FE
-        jsr     LF0BF                           ; F144 20 BF F0
-LF147:  phx                                     ; F147 DA
+        jsr     KbSend                          ; F144 20 BF F0
+KbRecv: phx                                     ; F147 DA
         phy                                     ; F148 5A
         lda     #$00                            ; F149 A9 00
         sta     $E0                             ; F14B 85 E0
@@ -2045,7 +2070,7 @@ LF17D:  tya                                     ; F17D 98
         jsr     LF1D3                           ; F186 20 D3 F1
         beq     LF142                           ; F189 F0 B7
         lda     $E0                             ; F18B A5 E0
-        beq     LF147                           ; F18D F0 B8
+        beq     KbRecv                          ; F18D F0 B8
         jsr     LF195                           ; F18F 20 95 F1
         lda     $E0                             ; F192 A5 E0
         rts                                     ; F194 60
@@ -2061,24 +2086,24 @@ LF195:  lda     VIA_PORTB                       ; F195 AD 00 7F
         rts                                     ; F1A7 60
 
 ; ----------------------------------------------------------------------------
-LF1A8:  lda     #$02                            ; F1A8 A9 02
-        sta     $E2                             ; F1AA 85 E2
+KbInit: lda     #$02                            ; F1A8 A9 02
+        sta     KB_LEDS                         ; F1AA 85 E2
 LF1AC:  lda     #$FF                            ; F1AC A9 FF
-        jsr     LF0BF                           ; F1AE 20 BF F0
-        jsr     LF147                           ; F1B1 20 47 F1
+        jsr     KbSend                          ; F1AE 20 BF F0
+        jsr     KbRecv                          ; F1B1 20 47 F1
         cmp     #$FA                            ; F1B4 C9 FA
         bne     LF1AC                           ; F1B6 D0 F4
-        jsr     LF147                           ; F1B8 20 47 F1
+        jsr     KbRecv                          ; F1B8 20 47 F1
         cmp     #$AA                            ; F1BB C9 AA
         bne     LF1AC                           ; F1BD D0 ED
 LF1BF:  lda     #$ED                            ; F1BF A9 ED
-        jsr     LF0BF                           ; F1C1 20 BF F0
-        jsr     LF147                           ; F1C4 20 47 F1
+        jsr     KbSend                          ; F1C1 20 BF F0
+        jsr     KbRecv                          ; F1C4 20 47 F1
         cmp     #$FA                            ; F1C7 C9 FA
         bne     LF1BF                           ; F1C9 D0 F4
-        lda     $E2                             ; F1CB A5 E2
+        lda     KB_LEDS                         ; F1CB A5 E2
         and     #$07                            ; F1CD 29 07
-        jsr     LF0BF                           ; F1CF 20 BF F0
+        jsr     KbSend                          ; F1CF 20 BF F0
         rts                                     ; F1D2 60
 
 ; ----------------------------------------------------------------------------
