@@ -1,5 +1,5 @@
 ; da65 V2.19 - Git 357f64e
-; Created:    2027-01-01 20:25:34
+; Created:    2027-01-01 20:48:01
 ; Input file: image.65p
 ; Page:       1
 
@@ -39,6 +39,8 @@ CTX_SP          := $7E0A
 CTX_SR          := $7E0C
 CPU_TYPE        := $7E10
 SAVE_PCR        := $7E14
+WR_FLAG         := $7E1A                        ; Tested by write cmd; apparently never set
+UNUSED_7E1B     := $7E1B                        ; Cleared on context save
 IRQ_VEC         := $7E70
 NMI_VEC         := $7E72
 SHADOW_VECS     := $7EFA
@@ -106,14 +108,16 @@ SaveCtxInit:
         php                                     ; 811B 08
         pha                                     ; 811C 48
         lda     #$01                            ; 811D A9 01
-        bra     L8125                           ; 811F 80 04
+        bra     SaveCtxCommon                   ; 811F 80 04
 SaveCtx:php                                     ; 8121 08
         pha                                     ; 8122 48
         lda     #$00                            ; 8123 A9 00
-L8125:  sei                                     ; 8125 78
+; A = 1: install shadow vectors, 0: skip
+SaveCtxCommon:
+        sei                                     ; 8125 78
         cld                                     ; 8126 D8
-        stz     $7E1B                           ; 8127 9C 1B 7E
-        stz     $7E1A                           ; 812A 9C 1A 7E
+        stz     UNUSED_7E1B                     ; 8127 9C 1B 7E
+        stz     WR_FLAG                         ; 812A 9C 1A 7E
         stx     CTX_X                           ; 812D 8E 02 7E
         sty     CTX_Y                           ; 8130 8C 04 7E
         plx                                     ; 8133 FA
@@ -272,7 +276,7 @@ Cmd2_Write:
         cmp     $02                             ; 8252 C5 02
         bcs     L825D                           ; 8254 B0 07
         lda     #$01                            ; 8256 A9 01
-        sta     $7E1A                           ; 8258 8D 1A 7E
+        sta     WR_FLAG                         ; 8258 8D 1A 7E
         bra     L8296                           ; 825B 80 39
 L825D:  jsr     HostRecv                        ; 825D 20 C3 84
         sta     $03                             ; 8260 85 03
@@ -309,9 +313,9 @@ L82A0:  dec     $03                             ; 82A0 C6 03
         bne     L8273                           ; 82A2 D0 CF
         dec     $04                             ; 82A4 C6 04
         bne     L8273                           ; 82A6 D0 CB
-L82A8:  lda     $7E1A                           ; 82A8 AD 1A 7E
+L82A8:  lda     WR_FLAG                         ; 82A8 AD 1A 7E
         beq     L82B0                           ; 82AB F0 03
-        stz     $7E1A                           ; 82AD 9C 1A 7E
+        stz     WR_FLAG                         ; 82AD 9C 1A 7E
 L82B0:  rts                                     ; 82B0 60
 
 ; ----------------------------------------------------------------------------
